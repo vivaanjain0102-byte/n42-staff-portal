@@ -529,3 +529,67 @@ small { display: block; font-size: 12px; color: var(--grey-55); margin-top: 2px;
 .ann.urgent p, .ann.urgent .ann-x { color: #fff; }
 .ann.urgent .ann-tag { color: #fff; border-color: #fff; }
 @media (max-width: 560px) { .ann-in { flex-wrap: wrap; gap: 8px 12px; } .ann p { flex-basis: calc(100% - 40px); order: 3; } .ann-x { margin-left: auto; } }
+
+/* SBE binder: editor */
+.bx-card { border: 1px solid var(--border-rule); margin: 0 0 10px; background: #fff; }
+.bx-card > summary { display: flex; justify-content: space-between; gap: 12px; align-items: center; padding: 14px 18px; cursor: pointer; list-style: none; }
+.bx-card > summary::-webkit-details-marker { display: none; }
+.bx-card > summary b { color: var(--text-heading); }
+.bx-card[open] > summary { border-bottom: 1px solid var(--border-rule); }
+.bx-card > :not(summary) { margin-left: 18px; margin-right: 18px; }
+.bx-card > :last-child { margin-bottom: 18px; }
+.bx-card .grid2 { margin-top: 16px; }
+.bx-wc { flex: none; font-size: 13px; color: var(--grey-55); }
+.bx-wc.ok { color: var(--success); font-weight: 600; }
+.bx-prompt { margin-top: 14px; font-size: 15px; }
+.bx-ev { background: var(--grey-05); padding: 12px 14px; margin: 12px 18px; }
+.bx-photos { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; margin-top: 10px; }
+.bx-photos figure { margin: 0; width: 180px; }
+.bx-photos img { width: 100%; height: 120px; object-fit: cover; display: block; }
+.bx-photos figcaption { display: grid; gap: 4px; margin-top: 4px; }
+.bx-photos figcaption input { width: 100%; padding: 4px 6px; border: 1px solid var(--border-rule); font-size: 13px; }
+.bx-add { cursor: pointer; }
+.binder .sub-h { margin-top: 28px; }
+.evtbl { border-collapse: collapse; font-size: 14px; margin: 8px 0; }
+.evtbl th, .evtbl td { text-align: left; padding: 4px 14px 4px 0; border-bottom: 1px solid var(--grey-10); vertical-align: top; }
+.evtbl th { font-weight: 600; color: var(--text-heading); }
+.evtbl thead th { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }
+.evlist { margin: 6px 0; padding-left: 18px; font-size: 14px; }
+.evcap { font-size: 14px; margin: 6px 0; }
+
+/* SBE binder: printable manual (letter, 1in margins: 6.5in x 9in text block) */
+.bdoc { max-width: 6.5in; margin: 24px auto; color: #000; font: 12pt/1.45 var(--font-body); }
+.bdoc h1, .bdoc h2 { text-transform: none; letter-spacing: 0; }
+.bdoc h2 { font-size: 18pt; margin: 0 0 12pt; padding-bottom: 6pt; border-bottom: 2px solid var(--ab-red); }
+.bdoc h3 { font-size: 12.5pt; text-transform: none; margin: 16pt 0 6pt; color: var(--ab-red); }
+.bdoc p { margin: 0 0 8pt; }
+.bpage, .bsec { padding: 24px 0; border-bottom: 1px dashed var(--grey-15); }
+.btitle { text-align: center; min-height: 8in; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 14pt; }
+.btitle .logo { transform: scale(1.6); margin-bottom: 18pt; }
+.bkicker { font: 700 11pt/1.3 var(--font-display); letter-spacing: .14em; text-transform: uppercase; color: var(--ab-red); margin: 0; }
+.btitle h1 { font-size: 30pt; margin: 0 0 12pt; }
+.btitle dl { display: grid; gap: 6pt; margin: 0; text-align: left; min-width: 4.5in; }
+.btitle dl div { display: grid; grid-template-columns: 2.2in 1fr; gap: 10pt; border-bottom: 1px solid var(--grey-10); padding: 4pt 0; }
+.btitle dt { font-weight: 600; }
+.btitle dd { margin: 0; }
+.btoc ol { list-style: none; padding: 0; margin: 0; }
+.btoc li { display: flex; gap: 8pt; align-items: baseline; padding: 6pt 0; }
+.btoc li i { flex: 1; border-bottom: 1px dotted #999; }
+.bev { margin: 6pt 0 10pt; }
+.bev .evtbl { font-size: 10pt; }
+.bfig { margin: 10pt 0; text-align: center; break-inside: avoid; }
+.bfig img { max-width: 100%; max-height: 3.6in; }
+.bfig figcaption { font-size: 10pt; color: #444; margin-top: 4pt; }
+.bmissing { color: var(--ab-red); font-style: italic; }
+@page { size: letter; margin: 1in 1in 0.9in;
+  @bottom-left { content: "Anchor Bay DECA · Michigan"; font: 9pt "Source Sans 3", sans-serif; color: #555; }
+  @bottom-right { content: "Page " counter(page); font: 9pt "Source Sans 3", sans-serif; color: #555; } }
+@media print {
+  .bdoc { margin: 0; max-width: none; }
+  .bpage, .bsec { border: 0; padding: 0; }
+  .bpage, .bsec { break-after: page; }
+  .btitle { min-height: 8.5in; }
+  .bdoc h3 { break-after: avoid; }
+  .evtbl tr { break-inside: avoid; }
+  .bmissing { color: #c00; }
+}

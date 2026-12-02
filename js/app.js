@@ -2,6 +2,7 @@ import { createStore, isManager, ymd, mondayOf } from "./store.js";
 import { ALLOWED_DOMAINS, SIGN_IN_PROVIDERS } from "./config.js";
 import { buildICS, googleAvailable, googleConnected, googleWanted, connectGoogle, disconnectGoogle, syncGoogle } from "./calendar.js";
 import { runTour } from "./tour.js";
+import { makeBinder } from "./binder.js";
 
 const S = {
   store: null, user: null, settings: null, slots: new Map(), authError: "",
@@ -423,8 +424,8 @@ function guideView(id) {
 
 // ------------------------------------------------------------ manager
 function managerView() {
-  const subs = [["coverage", "Coverage"], ["stock", "Stock"], ["sales", "Sales"], ["report", "SBE report"], ["surveys", "Feedback"], ["staff", "Staff"], ["onboard", "Onboarding"], ["shifts", "Shift times"], ["settings", "Settings"], ["mres", "Resources"]];
-  const body = { coverage: coverageView, stock: stockView, sales: salesView, report: reportView, surveys: surveysView, staff: staffView, onboard: onboardView, shifts: templatesView, settings: settingsView, mres: mgrResourcesView }[S.mgr]();
+  const subs = [["coverage", "Coverage"], ["stock", "Stock"], ["sales", "Sales"], ["report", "SBE report"], ["binder", "SBE binder"], ["surveys", "Feedback"], ["staff", "Staff"], ["onboard", "Onboarding"], ["shifts", "Shift times"], ["settings", "Settings"], ["mres", "Resources"]];
+  const body = { coverage: coverageView, stock: stockView, sales: salesView, report: reportView, binder: () => binder.view(), surveys: surveysView, staff: staffView, onboard: onboardView, shifts: templatesView, settings: settingsView, mres: mgrResourcesView }[S.mgr]();
   return `<div class="wrap page"><div class="head-row"><h1>Manager</h1>${S.store.mode === "live" ? `<span class="tag ${S.robotOk ? "ok" : ""}">${S.robotOk ? "Email robot running" : "Email robot not detected"}</span>` : ""}</div>
     <nav class="subtabs">${subs.map(([k, l]) => `<button class="tab ${S.mgr === k ? "on" : ""}" data-act="mgr" data-v="${k}">${l}</button>`).join("")}</nav>${body}</div>`;
 }
@@ -799,15 +800,18 @@ function parseCSV(t) {
   return out.filter((r) => r.some((x) => x.trim()));
 }
 
+// ------------------------------------------------------------ SBE binder
+const binder = makeBinder({ S, h, money: (n) => money(n), render: () => render(), toast: (m, t) => toast(m, t), logo: (c) => logo(c), store: () => S.store, report: () => buildReport("year") });
+
 // ------------------------------------------------------------ SBE report
-function reportRangeDates() {
+function reportRangeDates(k = S.reportRange) {
   const n = now(), y = n.getFullYear(), m = n.getMonth();
-  if (S.reportRange === "last") return [new Date(y, m - 1, 1), new Date(y, m, 0)];
-  if (S.reportRange === "year") return [new Date(m >= 7 ? y : y - 1, 7, 1), n];
+  if (k === "last") return [new Date(y, m - 1, 1), new Date(y, m, 0)];
+  if (k === "year") return [new Date(m >= 7 ? y : y - 1, 7, 1), n];
   return [new Date(y, m, 1), n];
 }
-async function buildReport() {
-  const [f, t] = reportRangeDates(), from = ymd(f), to = ymd(t);
+async function buildReport(k) {
+  const [f, t] = reportRangeDates(k), from = ymd(f), to = ymd(t);
   const [slots, logs, sales, users, sig, drops, trades, surveys, stock] = await Promise.all([
     S.store.listSlots(from, to), S.store.listShiftLogs(from, to), S.store.listSales(from, to), S.store.listUsers(), S.store.listSignoffs(),
     S.store.listDrops().catch(() => []), S.store.listTrades().catch(() => []), S.store.listSurveys().catch(() => []), S.store.listStock().catch(() => [])]);
@@ -838,6 +842,7 @@ async function buildReport() {
     sales: totSales, txns: totTx, ticket: totTx ? totSales / totTx : 0, customers: totCust, perHour: hours ? totSales / hours : 0, busiest, days: sales.length,
     responses: sv.length, overall: avg("overall"), team: avg("team"), stocked: pct(sv.filter((x) => x.stocked === "yes").length, sv.length),
     ideas: sv.filter((x) => x.ideas).slice(0, 5).map((x) => x.ideas), stockReports: st.length, daysToRestock,
+    stockItems: Object.entries(st.reduce((a, x) => { const n = String(x.item || "").trim(); if (n) a[n] = (a[n] || 0) + 1; return a; }, {})).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([n]) => n),
     weeks: Object.entries(byWeek).sort(([a], [b]) => a.localeCompare(b)) };
   R.rows = [["Metric", "Value"], ["Period", R.label], ["Shifts run", shifts], ["Staff positions filled", `${filled} of ${spots} (${R.coverage})`], ["Student staff who worked", R.staff],
     ["Student hours worked", R.hours], ["Attendance rate (marked shifts)", R.attendance], ["Late arrivals", late], ["No-shows", absent], ["Drops", R.drops], ["Cover requests", R.covers], ["Trades", R.trades],
@@ -895,7 +900,7 @@ function wireLogos() {
     if (img.complete) (img.naturalWidth ? ok : fail)(); else { img.addEventListener("error", fail, { once: true }); img.addEventListener("load", ok, { once: true }); }
   });
 }
-const busyForm = () => S.survey || (S.tab === "manager" && ["shifts", "settings", "mres", "sales", "report"].includes(S.mgr)) || (S.tab === "resources" && S.res) || !!document.querySelector(".scrim, .tour");
+const busyForm = () => S.survey || (S.tab === "manager" && ["shifts", "settings", "mres", "sales", "report", "binder"].includes(S.mgr)) || (S.tab === "resources" && S.res) || !!document.querySelector(".scrim, .tour");
 function subscribeSlots() {
   const n = Number(S.settings.windowWeeks), f = mondayOf(now()); f.setDate(f.getDate() - 21);
   const firstOfMonth = new Date(now().getFullYear(), now().getMonth() - 1, 1), from = ymd(f < firstOfMonth ? f : firstOfMonth);
@@ -973,7 +978,7 @@ async function act(a, el) {
   try {
     switch (a) {
       case "tab": S.tab = el.dataset.v; S.draft = null; S.res = null; S.survey = null; if (S.tab === "manager") { S.drops = null; S.surveys = null; S.tradesAll = null; S.allSignoffs = null; } render(); scrollTo(0, 0); break;
-      case "mgr": S.mgr = el.dataset.v; S.draft = null; if (["staff", "coverage", "onboard"].includes(S.mgr)) { S.users = null; S.drops = null; S.tradesAll = null; S.allSignoffs = null; } if (["surveys", "staff"].includes(S.mgr)) S.surveys = null; if (S.mgr === "stock") S.stock = null; if (S.mgr === "sales") S.sales = null; if (S.mgr === "report") S.reportData = null; render(); break;
+      case "mgr": S.mgr = el.dataset.v; S.draft = null; if (["staff", "coverage", "onboard"].includes(S.mgr)) { S.users = null; S.drops = null; S.tradesAll = null; S.allSignoffs = null; } if (["surveys", "staff"].includes(S.mgr)) S.surveys = null; if (S.mgr === "stock") S.stock = null; if (S.mgr === "sales") S.sales = null; if (S.mgr === "report") S.reportData = null; if (S.mgr === "binder") binder.reset(); render(); break;
       case "week": S.week = Number(el.dataset.v); render(); break;
       case "month": { const m = S.month.m + Number(el.dataset.v); S.month = { y: S.month.y + Math.floor(m / 12), m: ((m % 12) + 12) % 12 }; render(); break; }
       case "goto-day": S.week = Math.max(0, weekIndexOf(el.dataset.v)); S.tab = "schedule"; render(); scrollTo(0, 0); break;
@@ -981,6 +986,7 @@ async function act(a, el) {
       case "signin": S.authError = ""; await S.store.signIn(el.dataset.v); break;
       case "signout": disconnectGoogle(); await S.store.signOut(); break;
       case "tour": startTour(); break;
+      case "bx-mode": case "bx-preview": case "bx-edit": case "bx-print": case "bx-delphoto": await binder.act(a, el); break;
       case "dismiss-banner": try { localStorage.setItem(bannerKey(S.settings.banner), "1"); } catch {} S.bannerHidden = true; render(); break;
       case "ob-later": render(); break;
       case "reset-demo": if (await confirmBox("Reset demo?", "This clears demo shifts, settings and feedback in this browser.", "Reset")) S.store.resetDemo(); break;

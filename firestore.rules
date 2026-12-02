@@ -173,6 +173,10 @@ service cloud.firestore {
       allow read, write: if isAdmin();
     }
 
+    // SBE certification binder and its photos: managers only
+    match /binder/{mode} { allow read, write: if isAdmin(); }
+    match /binderphotos/{id} { allow read, write: if isAdmin(); }
+
     // Email robot bookkeeping: no browser access at all
     match /notify/{id} { allow read, write: if false; }
   }

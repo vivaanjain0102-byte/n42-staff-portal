@@ -227,6 +227,13 @@ async function firebaseStore() {
       return snap.docs.map((d) => d.data()).sort((a, b) => a.date.localeCompare(b.date));
     },
     async saveSales(date, part, data, user) { await setDoc(doc(db, "sales", date), { date, [part]: data, updatedBy: user.name, updatedAt: Date.now() }, { merge: true }); },
+    // SBE binder: one doc per mode (recert/full), photos stored separately to stay under Firestore's 1 MB limit
+    async getBinder(mode) { const d = await getDoc(doc(db, "binder", mode)); return d.exists() ? d.data() : {}; },
+    async saveBinder(mode, patch, user) { await setDoc(doc(db, "binder", mode), { ...patch, updatedBy: user.name, updatedAt: Date.now() }, { merge: true }); },
+    async listBinderPhotos(mode) { const q = await getDocs(query(collection(db, "binderphotos"), where("mode", "==", mode))); const out = []; q.forEach((d) => out.push({ id: d.id, ...d.data() })); return out.sort((a, b) => a.at - b.at); },
+    async addBinderPhoto(mode, p, user) { await setDoc(doc(collection(db, "binderphotos")), { ...p, mode, by: user.name, at: Date.now() }); },
+    async captionBinderPhoto(id, caption) { await updateDoc(doc(db, "binderphotos", id), { caption }); },
+    async deleteBinderPhoto(id) { await fs.deleteDoc(doc(db, "binderphotos", id)); },
   };
 }
 
@@ -337,6 +344,12 @@ function demoStore() {
     async updateStock(id, status, by) { const all = read("stock", SAMPLE_STOCK()); const k = all.find((x) => x.id === id); if (k) { k.status = status; k[status + "At"] = Date.now(); k[status + "By"] = by.name; } write("stock", all); },
     async listSales(from, to) { const all = { ...demoSales(), ...read("sales", {}) }; return Object.values(all).filter((x) => x.date >= from && x.date <= to).sort((a, b) => a.date.localeCompare(b.date)); },
     async saveSales(date, part, data, user) { const all = read("sales", {}); all[date] = { ...(demoSales()[date] || {}), ...(all[date] || {}), date, [part]: data, updatedBy: user.name }; write("sales", all); },
+    async getBinder(mode) { return read("binder." + mode, {}); },
+    async saveBinder(mode, patch) { const b = read("binder." + mode, {}); for (const [g, v] of Object.entries(patch)) b[g] = { ...(b[g] || {}), ...v }; write("binder." + mode, b); },
+    async listBinderPhotos(mode) { return read("binderphotos", []).filter((p) => p.mode === mode); },
+    async addBinderPhoto(mode, p) { const all = read("binderphotos", []); all.push({ ...p, mode, id: "p" + Date.now().toString(36), at: Date.now() }); write("binderphotos", all); },
+    async captionBinderPhoto(id, caption) { const all = read("binderphotos", []); const p = all.find((x) => x.id === id); if (p) p.caption = caption; write("binderphotos", all); },
+    async deleteBinderPhoto(id) { write("binderphotos", read("binderphotos", []).filter((p) => p.id !== id)); },
     resetDemo() { Object.keys(localStorage).filter((k) => k.startsWith(P)).forEach((k) => localStorage.removeItem(k)); location.reload(); },
   };
 }
