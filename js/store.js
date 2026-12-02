@@ -63,7 +63,7 @@ async function firebaseStore() {
         p.setCustomParameters({ prompt: "select_account", tenant: MICROSOFT_TENANT });
       } else {
         p = new A.GoogleAuthProvider();
-        p.setCustomParameters({ prompt: "select_account", hd: ALLOWED_DOMAINS[0] });
+        p.setCustomParameters({ prompt: "select_account", hd: "*" }); // school (Workspace) accounts only; domains checked below
       }
       await A.signInWithPopup(auth, p);
     },

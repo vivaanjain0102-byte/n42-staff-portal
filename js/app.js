@@ -172,7 +172,7 @@ function signInView() {
           <label class="check"><input type="checkbox" name="manager"><span>Sign in as an admin (demo only)</span></label>
           <button class="btn block" type="submit">Sign in</button></form>`
         : `<p class="muted">Use your Anchor Bay school email.</p><div class="stack-form">
-          ${SIGN_IN_PROVIDERS.map((p) => `<button class="btn block ${p === SIGN_IN_PROVIDERS[0] ? "" : "ghost"}" data-act="signin" data-v="${p}">${p === "microsoft" ? MS_ICON + "Sign in with school Microsoft" : G_ICON + "Sign in with Google"}</button>`).join("")}</div>`}
+          ${SIGN_IN_PROVIDERS.map((p) => `<button class="btn block ${p === SIGN_IN_PROVIDERS[0] ? "" : "ghost"}" data-act="signin" data-v="${p}">${p === "microsoft" ? MS_ICON + "Sign in with school Microsoft" : G_ICON + "Sign in with school Google"}</button>`).join("")}</div>`}
       ${S.authError ? `<p class="error" role="alert">${h(S.authError)}</p>` : ""}
       <div class="note"><strong>How it works</strong><ol>
         <li>Pick shifts that fit your schedule, up to ${st.maxShiftsPerWeek || 10} a week between before- and after-school shifts.</li>

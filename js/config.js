@@ -18,7 +18,7 @@ export const FIREBASE_CONFIG = {
 // 2) Sign-in buttons, in order. Use whichever system Anchor Bay school
 //    accounts run on: "microsoft" (Outlook / Office 365) or "google".
 //    Keeping both is fine; only school emails get in either way.
-export const SIGN_IN_PROVIDERS = ["microsoft", "google"];
+export const SIGN_IN_PROVIDERS = ["google"]; // Anchor Bay school accounts are Google
 // Microsoft only: "organizations" works for any school/work account.
 // For extra safety, replace with the district's tenant domain (ask IT).
 export const MICROSOFT_TENANT = "organizations";
@@ -31,13 +31,15 @@ export const GOOGLE_OAUTH_CLIENT_ID = "PASTE_GOOGLE_OAUTH_CLIENT_ID";
 // 4) Only accounts from these domains can sign in.
 //    Keep this list in sync with firestore.rules.
 export const ALLOWED_DOMAINS = [
-  "absstudents.abs.misd.net", // students
+  "students.abs.misd.net",    // students
+  "absstudents.abs.misd.net", // students (older format)
   "abs.misd.net"              // staff / advisors
 ];
 
 // 5) Owners are always full administrators and can never be locked out.
 //    Keep this list in sync with firestore.rules.
 export const OWNER_EMAILS = [
+  "jainv0134@students.abs.misd.net",
   "jainv0134@absstudents.abs.misd.net",
   "jyono@abs.misd.net"
 ];

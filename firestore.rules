@@ -11,10 +11,10 @@ service cloud.firestore {
     function schoolUser() {
       return signedIn() && request.auth.token.email != null
         && (request.auth.token.email_verified == true || request.auth.token.firebase.sign_in_provider == 'microsoft.com')
-        && (email().matches('.*@absstudents[.]abs[.]misd[.]net') || email().matches('.*@abs[.]misd[.]net'));
+        && (email().matches('.*@students[.]abs[.]misd[.]net') || email().matches('.*@absstudents[.]abs[.]misd[.]net') || email().matches('.*@abs[.]misd[.]net'));
     }
     function isOwner() {
-      return schoolUser() && email() in ['jainv0134@absstudents.abs.misd.net', 'jyono@abs.misd.net'];
+      return schoolUser() && email() in ['jainv0134@students.abs.misd.net', 'jainv0134@absstudents.abs.misd.net', 'jyono@abs.misd.net'];
     }
     function settingsPath() { return /databases/$(database)/documents/config/settings; }
     function settings() { return get(settingsPath()).data; }
