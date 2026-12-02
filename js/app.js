@@ -1255,10 +1255,30 @@ document.addEventListener("submit", async (e) => {
   }
 });
 
+// If start-up ever stalls or crashes, show a message and a Reload button
+// instead of leaving people staring at the logo.
+S.bootErr = "";
+const bootFail = (msg) => {
+  if (S.user || (S.store && S.authSeen)) return;
+  S.bootErr = msg;
+  $app.innerHTML = `<div class="loading"><div style="text-align:center;max-width:340px;padding:24px">${logo()}
+    <p style="margin:24px 0 8px"><b>The portal is having trouble loading.</b></p>
+    <p class="muted" style="margin:0 0 16px">Check your Wi-Fi or turn off any content blocker, then reload. If it keeps happening, send a screenshot of this to a manager.</p>
+    <button class="btn" onclick="location.reload()">Reload</button>
+    <p class="muted" style="font-size:12px;margin-top:16px;word-break:break-word">${h(String(msg).slice(0, 200))}</p></div></div>`;
+  wireLogos();
+};
+addEventListener("error", (e) => { if (!S.authSeen) bootFail(e.message || "Script error"); });
+addEventListener("unhandledrejection", (e) => { if (!S.authSeen) bootFail(e.reason?.message || String(e.reason)); });
+
 (async () => {
   render();
-  S.store = await createStore();
+  try { S.store = await createStore(); }
+  catch (e) { return bootFail(e.message || String(e)); }
+  // Firebase normally answers within a second; if it hasn't in 8, show sign-in anyway.
+  setTimeout(() => { if (!S.authSeen) { S.authSeen = true; render(); } }, 8000);
   S.store.onAuth((user, err) => {
+    S.authSeen = true;
     S.user = user; S.authError = err || ""; S.users = null; S.drops = null; S.surveys = null; S.allSignoffs = null; S.tradesAll = null; S.tab = "schedule"; S.week = 0; S.survey = null; S.mySurveys = new Set();
     if (user && !S.settingsUnsub) {
       S.settings = null;

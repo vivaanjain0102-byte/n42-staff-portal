@@ -22,9 +22,10 @@ const withDefaults = (s) => ({ ...structuredClone(DEFAULT_SETTINGS), ...(s || {}
 const capsOf = (s) => Object.fromEntries(s.templates.map((t) => [t.id, Number(t.capacity)]));
 const surveyId = (slotId, uid) => slotId + "_" + uid;
 
+const withTimeout = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error("timed out")), ms))]);
 export async function createStore() {
   if (isConfigured()) {
-    try { return await firebaseStore(); }
+    try { return await withTimeout(firebaseStore(), 12000); }
     catch (e) { console.error("Firebase failed to load, falling back to demo", e); }
   }
   return demoStore();
@@ -37,7 +38,15 @@ async function firebaseStore() {
     import(base + "firebase-app.js"), import(base + "firebase-auth.js"), import(base + "firebase-firestore.js"),
   ]);
   const app = appMod.initializeApp(FIREBASE_CONFIG);
-  const auth = A.getAuth(app);
+  // Explicit persistence fallbacks: some iPhones (private mode, strict settings)
+  // have broken storage, which can stall Firebase's default auth start-up.
+  let auth;
+  try {
+    auth = A.initializeAuth(app, {
+      persistence: [A.indexedDBLocalPersistence, A.browserLocalPersistence, A.browserSessionPersistence, A.inMemoryPersistence],
+      popupRedirectResolver: A.browserPopupRedirectResolver,
+    });
+  } catch (e) { console.warn(e); auth = A.getAuth(app); }
   const db = fs.getFirestore(app);
   const { doc, getDoc, setDoc, updateDoc, deleteField, runTransaction, collection,
           query, where, onSnapshot, writeBatch, getDocs, serverTimestamp } = fs;
@@ -52,8 +61,8 @@ async function firebaseStore() {
         const email = (u.email || u.providerData.find((p) => p.email)?.email || "").toLowerCase();
         if (!emailAllowed(email)) { await A.signOut(auth); return cb(null, "Sign in with your Anchor Bay school account."); }
         const user = { uid: u.uid, name: u.displayName || email.split("@")[0], email };
-        try { await setDoc(doc(db, "users", u.uid), { name: user.name, email, lastSeen: serverTimestamp() }, { merge: true }); } catch (e) { console.warn(e); }
-        cb(user);
+        cb(user); // don't wait on the network before showing the portal
+        setDoc(doc(db, "users", u.uid), { name: user.name, email, lastSeen: serverTimestamp() }, { merge: true }).catch((e) => console.warn(e));
       });
     },
     async signIn(provider) {
