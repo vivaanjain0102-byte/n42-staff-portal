@@ -7,12 +7,12 @@
 //    While apiKey still says PASTE_..., the site runs in DEMO MODE
 //    (fake sign-in, data saved only in that one browser).
 export const FIREBASE_CONFIG = {
-  apiKey: "PASTE_YOUR_API_KEY",
-  authDomain: "your-project.firebaseapp.com",
-  projectId: "your-project",
-  storageBucket: "your-project.appspot.com",
-  messagingSenderId: "000000000000",
-  appId: "1:000000000000:web:0000000000000000"
+  apiKey: "AIzaSyCjkYrhwrHm8UYTcrIMrmiqAeW1G_JhXPA",
+  authDomain: "n42-staff-portal.firebaseapp.com",
+  projectId: "n42-staff-portal",
+  storageBucket: "n42-staff-portal.firebasestorage.app",
+  messagingSenderId: "436295894767",
+  appId: "1:436295894767:web:1e619f15e73318b81efd1a"
 };
 
 // 2) Sign-in buttons, in order. Use whichever system Anchor Bay school
@@ -63,7 +63,7 @@ export const DEFAULT_SETTINGS = {
   managerEmailMode: "each", // "each" = an email per sign-up, "digest" = one daily summary, "off"
   dailyDigest: true,        // 7 PM email: tomorrow's roster + open spots this week
   surveyEnabled: true,      // feedback survey after every shift
-  portalUrl: "",            // your live link, used in emails (set in Manager > Settings)
+  portalUrl: "https://vivaanjain0102-byte.github.io/n42-staff-portal/",            // your live link, used in emails (set in Manager > Settings)
   // Days: 1 = Monday ... 5 = Friday. Times are 24-hour.
   templates: [
     { id: "before", label: "Before School", days: [1,2,3,4,5], start: "06:10", end: "07:10", capacity: 4, checklist: "opening" },

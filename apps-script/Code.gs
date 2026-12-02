@@ -18,8 +18,8 @@
  * owned by the SAME Google account that owns the Firebase project, fill in the two lines
  * below, then run setup() once and approve the permissions.
  */
-const PROJECT_ID = 'your-firebase-project-id';                     // Firebase > Project settings > Project ID
-const PORTAL_URL = 'https://YOUR-USERNAME.github.io/n42-staff-portal/'; // your live link
+const PROJECT_ID = 'n42-staff-portal';                     // Firebase > Project settings > Project ID
+const PORTAL_URL = 'https://vivaanjain0102-byte.github.io/n42-staff-portal/'; // your live link
 
 const FROM_NAME = 'N42° Café & Shop';
 const TZ = 'America/Detroit';
