@@ -22,6 +22,9 @@ const PROJECT_ID = 'n42-staff-portal';                     // Firebase > Project
 const PORTAL_URL = 'https://vivaanjain0102-byte.github.io/n42-staff-portal/'; // your live link
 
 const FROM_NAME = 'N42° Café & Shop';
+// Students sign in with Google (@students.abs.misd.net) but read mail in their
+// school Outlook (@absstudents.abs.misd.net). Every email is redirected there.
+const MAIL_DOMAIN_MAP = { 'students.abs.misd.net': 'absstudents.abs.misd.net' };
 const TZ = 'America/Detroit';
 const REMINDERS_MIN = [4320, 2880, 1440, 720]; // calendar-file alarms: 3d, 2d, 1d, 12h
 
@@ -242,9 +245,16 @@ function sendSurvey_(m, s, portal) {
 }
 
 // ------------------------------------------------------------------ helpers
+function mailAddr_(list) {
+  return String(list || '').split(',').map(function (a) {
+    a = a.trim(); const at = a.lastIndexOf('@'); if (at < 0) return a;
+    const dom = a.slice(at + 1).toLowerCase();
+    return MAIL_DOMAIN_MAP[dom] ? a.slice(0, at + 1) + MAIL_DOMAIN_MAP[dom] : a;
+  }).filter(String).join(',');
+}
 function send_(o) {
-  const msg = { to: o.to, subject: o.subject, htmlBody: o.html, name: FROM_NAME };
-  if (o.cc) msg.cc = o.cc; if (o.replyTo) msg.replyTo = o.replyTo; if (o.attachments) msg.attachments = o.attachments;
+  const msg = { to: mailAddr_(o.to), subject: o.subject, htmlBody: o.html, name: FROM_NAME };
+  if (o.cc) msg.cc = mailAddr_(o.cc); if (o.replyTo) msg.replyTo = mailAddr_(o.replyTo); if (o.attachments) msg.attachments = o.attachments;
   try { MailApp.sendEmail(msg); } catch (e) { console.error('Email failed: ' + o.subject + ' ' + e); }
 }
 function quotaOk_() { return MailApp.getRemainingDailyQuota() > 5; }
