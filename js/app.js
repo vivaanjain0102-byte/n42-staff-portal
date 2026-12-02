@@ -235,9 +235,18 @@ function nextChip() {
   const n = myUpcoming()[0];
   return `<div class="next-chip">${n ? `<span>Your next shift</span><b>${niceDay(n.day)} · ${fmtTime(n.t.start)}</b><em>${h(n.t.label)}</em>` : `<span>Your next shift</span><b>None yet</b><em>Pick one below</em>`}</div>`;
 }
+const bannerKey = (b) => "n42banner:" + [...String(b.text)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) | 0, 7);
+function bannerView() {
+  const b = S.settings.banner;
+  if (!b?.on || !String(b.text || "").trim()) return "";
+  try { if (localStorage.getItem(bannerKey(b))) return ""; } catch {}
+  const urgent = b.tone === "urgent";
+  return `<div class="ann ${urgent ? "urgent" : ""}" role="status"><div class="wrap ann-in">
+    <span class="ann-tag">${urgent ? "Important" : "Announcement"}</span><p>${h(b.text)}</p>
+    <button class="ann-x" data-act="dismiss-banner" aria-label="Dismiss announcement">×</button></div></div>`;
+}
 function scheduleView() {
   return `<div class="wrap page">${tradeOffers()}${todayCard()}${surveyBanner()}${sotmBanner()}
-    ${S.settings.announcement ? `<div class="note big">${h(S.settings.announcement)}</div>` : ""}
     ${blockedByChecklist() ? `<div class="banner"><span><b>Finish onboarding to pick shifts.</b> ${signedCount()} of ${checklist().length} checklist items are signed off.</span><button class="btn sm" data-act="tab" data-v="resources">Open checklist</button></div>` : ""}
     <div class="head-row"><h1>Schedule</h1>${nextChip()}</div>
     ${weekPicker()}
@@ -483,7 +492,10 @@ function settingsView() {
     <label class="field"><span>Max shifts per student, per week</span><input type="number" min="1" max="20" name="maxShiftsPerWeek" value="${h(d.maxShiftsPerWeek)}"></label>
     <label class="field"><span>Drop cutoff (hours before shift)</span><input type="number" min="0" max="336" name="dropCutoffHours" value="${h(d.dropCutoffHours)}"></label>
     <label class="field"><span>Live portal link (used in emails)</span><input type="url" name="portalUrl" value="${h(d.portalUrl)}" placeholder="https://yourname.github.io/n42-staff-portal/"></label>
-    <label class="field wide"><span>Announcement (top of the schedule)</span><textarea name="announcement" rows="2">${h(d.announcement)}</textarea></label>
+    <h2 class="sub-h wide">Announcement banner</h2>
+    <label class="field wide"><span>Message (shows at the top of every page)</span><textarea name="bannerText" rows="2" maxlength="280">${h(d.banner?.text)}</textarea><small>Staff can close it. Changing the wording shows it to everyone again.</small></label>
+    <label class="field"><span>Style</span><select name="bannerTone"><option value="info" ${d.banner?.tone !== "urgent" ? "selected" : ""}>Announcement (grey)</option><option value="urgent" ${d.banner?.tone === "urgent" ? "selected" : ""}>Important (red)</option></select></label>
+    <label class="check"><input type="checkbox" name="bannerOn" ${d.banner?.on ? "checked" : ""}><span>Show the banner</span></label>
     <h2 class="sub-h wide">People and email</h2>
     <label class="field"><span>Extra admins (one email per line)</span><textarea name="admins" rows="3">${h((d.admins || []).join("\n"))}</textarea><small>Owners in config.js are always admins.</small></label>
     <label class="field"><span>Drop contacts (Name &lt;email&gt; phone, one per line)</span><textarea name="dropRecipients" rows="3">${h((d.dropRecipients || []).map((r) => `${r.name} <${r.email}>${r.phone ? " " + r.phone : ""}`).join("\n"))}</textarea><small>Students must contact one of these to drop. Add a phone number to let them text instead of email.</small></label>
@@ -873,7 +885,7 @@ function render() {
   if (S.week >= Number(S.settings.windowWeeks)) S.week = 0;
   if (!S.month) S.month = { y: now().getFullYear(), m: now().getMonth() };
   const main = S.survey ? surveyView() : { schedule: scheduleView, calendar: calendarView, my: myView, resources: resourcesView, manager: managerView }[S.tab]();
-  const y = scrollY; $app.innerHTML = `${demoBar()}${header()}<main>${main}</main>${footer()}`; scrollTo(0, y);
+  const y = scrollY; $app.innerHTML = `${demoBar()}${header()}${bannerView()}<main>${main}</main>${footer()}`; scrollTo(0, y);
   wireLogos();
 }
 function wireLogos() {
@@ -969,6 +981,7 @@ async function act(a, el) {
       case "signin": S.authError = ""; await S.store.signIn(el.dataset.v); break;
       case "signout": disconnectGoogle(); await S.store.signOut(); break;
       case "tour": startTour(); break;
+      case "dismiss-banner": try { localStorage.setItem(bannerKey(S.settings.banner), "1"); } catch {} S.bannerHidden = true; render(); break;
       case "ob-later": render(); break;
       case "reset-demo": if (await confirmBox("Reset demo?", "This clears demo shifts, settings and feedback in this browser.", "Reset")) S.store.resetDemo(); break;
       case "claim": {
@@ -1177,7 +1190,7 @@ function syncSettingsForm() {
   const fd = new FormData(f), lines = (k) => String(fd.get(k) || "").split(/[\n,]+/).map((x) => x.trim()).filter(Boolean);
   Object.assign(S.draft, {
     windowWeeks: Number(fd.get("windowWeeks")), maxShiftsPerWeek: Number(fd.get("maxShiftsPerWeek")),
-    dropCutoffHours: Number(fd.get("dropCutoffHours")), announcement: String(fd.get("announcement")).trim(), portalUrl: String(fd.get("portalUrl")).trim(),
+    dropCutoffHours: Number(fd.get("dropCutoffHours")), banner: { on: !!fd.get("bannerOn"), tone: String(fd.get("bannerTone") || "info"), text: String(fd.get("bannerText") || "").trim() }, portalUrl: String(fd.get("portalUrl")).trim(),
     admins: lines("admins").map((x) => x.toLowerCase()), notifyEmails: lines("notifyEmails").map((x) => x.toLowerCase()),
     dropRecipients: String(fd.get("dropRecipients") || "").split("\n").map((l) => { const m = l.match(/^\s*(.*?)\s*<\s*([^>]+@[^>]+)\s*>\s*(.*)$/); return m ? { name: m[1] || m[2], email: m[2].toLowerCase(), phone: m[3].trim() } : null; }).filter(Boolean),
     managerEmailMode: String(fd.get("managerEmailMode")), dailyDigest: !!fd.get("dailyDigest"), surveyEnabled: !!fd.get("surveyEnabled"),

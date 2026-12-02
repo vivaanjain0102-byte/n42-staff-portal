@@ -51,6 +51,8 @@ export const DEFAULT_SETTINGS = {
   maxShiftsPerWeek: 10,     // per student, per week (5 before + 5 after school)
   dropCutoffHours: 72,      // inside this window students request cover instead
   announcement: "Pick your shifts for the next four weeks. Dropping a shift takes at least 72 hours' notice and an email or text to a manager.",
+  // Announcement banner shown at the top of every page. Managers edit it in Manager > Settings.
+  banner: { on: true, tone: "info", text: "Welcome to the N42° Café & Shop Staff Portal! Watch this space for store updates, schedule changes and team news." },
   admins: [],               // extra manager emails (owners above are automatic)
   closedDates: [],          // "YYYY-MM-DD" days the café is closed
   closedReasons: {},        // { "YYYY-MM-DD": "Winter break" }
