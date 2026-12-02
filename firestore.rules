@@ -1,0 +1,179 @@
+rules_version = '2';
+// N42° Café & Shop Staff Portal: Firestore security rules.
+// Paste this whole file into Firebase console > Firestore Database > Rules > Publish.
+// Keep the domain list and owner emails in sync with js/config.js.
+// (The email robot uses admin access, so these rules don't limit it.)
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function email() { return request.auth.token.email.lower(); }
+    function schoolUser() {
+      return signedIn() && request.auth.token.email != null
+        && (request.auth.token.email_verified == true || request.auth.token.firebase.sign_in_provider == 'microsoft.com')
+        && (email().matches('.*@absstudents[.]abs[.]misd[.]net') || email().matches('.*@abs[.]misd[.]net'));
+    }
+    function isOwner() {
+      return schoolUser() && email() in ['jainv0134@absstudents.abs.misd.net', 'jyono@abs.misd.net'];
+    }
+    function settingsPath() { return /databases/$(database)/documents/config/settings; }
+    function settings() { return get(settingsPath()).data; }
+    function isAdmin() { return isOwner() || (schoolUser() && exists(settingsPath()) && email() in settings().admins); }
+
+    // config/settings (shift times, rules, admins) and config/robot (email robot heartbeat)
+    match /config/{docId} {
+      allow read: if schoolUser();
+      allow write: if isAdmin();
+    }
+
+    match /users/{uid} {
+      allow read: if isAdmin() || (signedIn() && request.auth.uid == uid);
+      allow write: if schoolUser() && request.auth.uid == uid && request.resource.data.email == email();
+    }
+
+    // One document per shift per day: id = YYYY-MM-DD_templateId
+    match /slots/{slotId} {
+      function newMembers() { return request.resource.data.members; }
+      function membersChanged() { return newMembers().diff(resource.data.members).affectedKeys(); }
+      function oldCover() { return resource.data.get('cover', {}); }
+      function coverChanged() { return request.resource.data.get('cover', {}).diff(oldCover()).affectedKeys(); }
+      function onlyChanged(keys) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys); }
+      function myEntryOk() {
+        return !(request.auth.uid in newMembers()) || newMembers()[request.auth.uid].email == email();
+      }
+      function others() { return membersChanged().difference([request.auth.uid].toSet()); }
+      function oldWait() { return resource.data.get('waitlist', {}); }
+      function newWait() { return request.resource.data.get('waitlist', {}); }
+      function waitChanged() { return newWait().diff(oldWait()).affectedKeys(); }
+      // A swap/giveaway the other person accepted (checked against the trade doc in the same write)
+      function tradeOk() {
+        let tid = request.resource.data.lastTrade;
+        let before = get(/databases/$(database)/documents/trades/$(tid)).data;
+        let t = getAfter(/databases/$(database)/documents/trades/$(tid)).data;
+        return before.status == 'pending' && t.status == 'accepted' && t.toUid == request.auth.uid
+          && membersChanged() == [t.fromUid, t.toUid].toSet()
+          && newMembers().size() == resource.data.members.size()
+          && ((slotId == t.fromSlot && !(t.fromUid in newMembers()) && newMembers()[t.toUid].email == t.toEmail)
+              || (slotId == t.toSlot && !(t.toUid in newMembers()) && newMembers()[t.fromUid].email == t.fromEmail));
+      }
+
+      allow read: if schoolUser();
+
+      // A student creates a slot by being its first person, at the official capacity
+      allow create: if isAdmin() || (schoolUser()
+        && slotId == request.resource.data.date + '_' + request.resource.data.templateId
+        && request.resource.data.keys().hasOnly(['date', 'templateId', 'capacity', 'members'])
+        && newMembers().keys().hasOnly([request.auth.uid])
+        && myEntryOk()
+        && request.resource.data.capacity == settings().templateCaps[request.resource.data.templateId]);
+
+      allow update: if isAdmin() || (schoolUser() && (
+        // join or leave yourself, never past capacity
+        (onlyChanged(['members', 'cover'])
+          && membersChanged().hasOnly([request.auth.uid])
+          && coverChanged().hasOnly([request.auth.uid])
+          && newMembers().size() <= resource.data.capacity
+          && myEntryOk())
+        // request or cancel cover for your own spot
+        || (onlyChanged(['cover'])
+          && coverChanged().hasOnly([request.auth.uid])
+          && request.auth.uid in resource.data.members)
+        // leave, handing your spot to someone on the waitlist
+        || (onlyChanged(['members', 'cover', 'waitlist'])
+          && request.auth.uid in resource.data.members && !(request.auth.uid in newMembers())
+          && others().size() == 1 && others().hasOnly(oldWait().keys())
+          && waitChanged() == others()
+          && coverChanged().hasOnly([request.auth.uid])
+          && newMembers().size() == resource.data.members.size())
+        // join or leave the waitlist yourself
+        || (onlyChanged(['waitlist'])
+          && waitChanged().hasOnly([request.auth.uid])
+          && !(request.auth.uid in resource.data.members)
+          && (!(request.auth.uid in newWait()) || newWait()[request.auth.uid].email == email()))
+        // accept a trade
+        || (onlyChanged(['members', 'lastTrade']) && tradeOk())
+        // take over a spot someone posted for cover
+        || (onlyChanged(['members', 'cover'])
+          && membersChanged().size() == 2
+          && request.auth.uid in membersChanged()
+          && !(request.auth.uid in resource.data.members)
+          && request.auth.uid in newMembers()
+          && others().hasOnly(oldCover().keys())
+          && coverChanged() == others()
+          && newMembers().size() == resource.data.members.size()
+          && myEntryOk())
+      ));
+
+      allow delete: if isAdmin();
+    }
+
+    // Drops and cover requests, with the required manager email (sent by the email robot)
+    match /drops/{dropId} {
+      allow create: if schoolUser()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.email == email()
+        && request.resource.data.emailed == false
+        && request.resource.data.type in ['drop', 'cover']
+        && request.resource.data.message is string && request.resource.data.message.size() >= 20;
+      allow read, delete: if isAdmin();
+    }
+
+    // Trades and giveaways between staff
+    match /trades/{tradeId} {
+      allow create: if schoolUser()
+        && request.resource.data.fromUid == request.auth.uid && request.resource.data.fromEmail == email()
+        && request.resource.data.status == 'pending'
+        && request.resource.data.mailedOffer == false && request.resource.data.mailedResult == false
+        && request.auth.uid in get(/databases/$(database)/documents/slots/$(request.resource.data.fromSlot)).data.members;
+      allow read: if isAdmin() || (schoolUser() && (resource.data.fromUid == request.auth.uid || resource.data.toUid == request.auth.uid));
+      allow update: if isAdmin() || (schoolUser() && resource.data.status == 'pending'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'decidedAt'])
+        && ((request.auth.uid == resource.data.toUid && request.resource.data.status in ['accepted', 'declined'])
+            || (request.auth.uid == resource.data.fromUid && request.resource.data.status == 'canceled')));
+    }
+
+    // New-hire checklist sign-offs: managers write, the staff member can read their own
+    match /signoffs/{uid} {
+      allow read: if isAdmin() || (signedIn() && request.auth.uid == uid);
+      allow write: if isAdmin();
+    }
+
+    // Post-shift feedback: id = slotId_uid, only from someone who was on that shift
+    match /surveys/{surveyId} {
+      allow create: if schoolUser()
+        && request.resource.data.uid == request.auth.uid
+        && surveyId == request.resource.data.slotId + '_' + request.auth.uid
+        && exists(/databases/$(database)/documents/slots/$(request.resource.data.slotId))
+        && request.auth.uid in get(/databases/$(database)/documents/slots/$(request.resource.data.slotId)).data.members;
+      allow read: if isAdmin() || (signedIn() && resource.data.uid == request.auth.uid);
+      allow delete: if isAdmin();
+    }
+
+    // Opening/closing checklists and handoff notes: anyone on that shift (or an admin) can write
+    match /shiftlogs/{slotId} {
+      function onShift() {
+        return exists(/databases/$(database)/documents/slots/$(slotId))
+          && request.auth.uid in get(/databases/$(database)/documents/slots/$(slotId)).data.members;
+      }
+      allow read: if schoolUser();
+      allow create, update: if isAdmin() || (schoolUser() && onShift()
+        && request.resource.data.keys().hasOnly(['date', 'templateId', 'opening', 'closing', 'notes']));
+      allow delete: if isAdmin();
+    }
+
+    // Low-stock board: staff report, admins move items to ordered / restocked
+    match /stock/{id} {
+      allow read: if schoolUser();
+      allow create: if schoolUser() && request.resource.data.by == request.auth.uid && request.resource.data.status == 'reported';
+      allow update, delete: if isAdmin();
+    }
+
+    // Daily sales (admins only; the email robot writes Square data with admin access)
+    match /sales/{date} {
+      allow read, write: if isAdmin();
+    }
+
+    // Email robot bookkeeping: no browser access at all
+    match /notify/{id} { allow read, write: if false; }
+  }
+}

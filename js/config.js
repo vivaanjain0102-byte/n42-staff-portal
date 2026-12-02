@@ -1,0 +1,104 @@
+// =====================================================================
+// N42° Café & Shop Staff Portal: configuration
+// This is the ONLY file you need to edit to go live.
+// =====================================================================
+
+// 1) Firebase web config (Firebase console > Project settings > Your apps > Web).
+//    While apiKey still says PASTE_..., the site runs in DEMO MODE
+//    (fake sign-in, data saved only in that one browser).
+export const FIREBASE_CONFIG = {
+  apiKey: "PASTE_YOUR_API_KEY",
+  authDomain: "your-project.firebaseapp.com",
+  projectId: "your-project",
+  storageBucket: "your-project.appspot.com",
+  messagingSenderId: "000000000000",
+  appId: "1:000000000000:web:0000000000000000"
+};
+
+// 2) Sign-in buttons, in order. Use whichever system Anchor Bay school
+//    accounts run on: "microsoft" (Outlook / Office 365) or "google".
+//    Keeping both is fine; only school emails get in either way.
+export const SIGN_IN_PROVIDERS = ["microsoft", "google"];
+// Microsoft only: "organizations" works for any school/work account.
+// For extra safety, replace with the district's tenant domain (ask IT).
+export const MICROSOFT_TENANT = "organizations";
+
+// 3) Optional: Google Calendar sync. Paste an OAuth Web Client ID from
+//    Google Cloud (same project as Firebase). Leave as-is to hide the
+//    Google Calendar button (Apple/Outlook calendar files still work).
+export const GOOGLE_OAUTH_CLIENT_ID = "PASTE_GOOGLE_OAUTH_CLIENT_ID";
+
+// 4) Only accounts from these domains can sign in.
+//    Keep this list in sync with firestore.rules.
+export const ALLOWED_DOMAINS = [
+  "absstudents.abs.misd.net", // students
+  "abs.misd.net"              // staff / advisors
+];
+
+// 5) Owners are always full administrators and can never be locked out.
+//    Keep this list in sync with firestore.rules.
+export const OWNER_EMAILS = [
+  "jainv0134@absstudents.abs.misd.net",
+  "jyono@abs.misd.net"
+];
+
+// 6) Starting settings. After launch, managers change these inside the
+//    portal (Manager tab), so you rarely need to touch this.
+export const DEFAULT_SETTINGS = {
+  windowWeeks: 4,           // how far ahead students can pick (2-4 weeks)
+  maxShiftsPerWeek: 10,     // per student, per week (5 before + 5 after school)
+  dropCutoffHours: 72,      // inside this window students request cover instead
+  announcement: "Pick your shifts for the next four weeks. Dropping a shift takes at least 72 hours' notice and an email or text to a manager.",
+  admins: [],               // extra manager emails (owners above are automatic)
+  closedDates: [],          // "YYYY-MM-DD" days the café is closed
+  closedReasons: {},        // { "YYYY-MM-DD": "Winter break" }
+  // Who students must contact when they drop a shift (they pick one, by email or text).
+  // Add a phone number to turn on texting for that person.
+  dropRecipients: [
+    { name: "Vivaan Jain", email: "jainv0134@absstudents.abs.misd.net", phone: "" },
+    { name: "Mr. Yono", email: "jyono@abs.misd.net", phone: "" }
+  ],
+  // Who gets an email every time someone signs up
+  notifyEmails: ["jainv0134@absstudents.abs.misd.net", "jyono@abs.misd.net"],
+  managerEmailMode: "each", // "each" = an email per sign-up, "digest" = one daily summary, "off"
+  dailyDigest: true,        // 7 PM email: tomorrow's roster + open spots this week
+  surveyEnabled: true,      // feedback survey after every shift
+  portalUrl: "",            // your live link, used in emails (set in Manager > Settings)
+  // Days: 1 = Monday ... 5 = Friday. Times are 24-hour.
+  templates: [
+    { id: "before", label: "Before School", days: [1,2,3,4,5], start: "06:10", end: "07:10", capacity: 4, checklist: "opening" },
+    { id: "after",  label: "After School",  days: [1,2,3,4,5], start: "14:10", end: "16:10", capacity: 4, checklist: "closing" }
+  ],
+  resources: [],            // links managers add from Manager > Resources
+  waitlistEnabled: true,    // "Join waitlist" on full shifts; first in line gets the next open spot
+  tradesEnabled: true,      // staff can trade or give shifts directly to a coworker
+  // New-hire checklist. Staff check items off; a manager signs off each one.
+  // Starter list: edit it in Manager > Settings to match how N42° actually trains.
+  checklist: [
+    { id: "ukg", label: "Set up the UKG app and clock in once" },
+    { id: "rules", label: "Read the shift rules (Resources)" },
+    { id: "calendar", label: "Add shifts to your calendar" },
+    { id: "pos", label: "Register training with a manager" },
+    { id: "drinks", label: "Make the core drinks with a trainer" },
+    { id: "shadow", label: "Shadow one full shift" }
+  ],
+  requireChecklist: false,  // true = staff can't pick shifts until onboarding is approved
+  // Opening / closing checklists the crew taps through during a shift.
+  // Starter lists: edit them in Manager > Settings to match the real routine.
+  openingChecklist: [
+    { id: "unlock", label: "Unlock, lights on, open the register drawer" },
+    { id: "machine", label: "Turn on and test the espresso machine" },
+    { id: "pastry", label: "Set out pastries and check dates" },
+    { id: "register", label: "Count the starting cash" },
+    { id: "sign", label: "Put out the menu sign" }
+  ],
+  closingChecklist: [
+    { id: "clean", label: "Clean the espresso machine and counters" },
+    { id: "restock", label: "Restock cups, lids and napkins" },
+    { id: "cash", label: "Count the drawer and log the total" },
+    { id: "trash", label: "Take out trash and recycling" },
+    { id: "lock", label: "Lights off, lock up" }
+  ],
+  txnsPerStaff: 25,         // for staffing suggestions: transactions one person can handle per shift
+  staffOfMonth: null        // { month: "2026-12", uid, name, note } set from Manager > Staff
+};

@@ -1,0 +1,26 @@
+[
+  {
+    "id": "ukg-setup",
+    "title": "UKG phone app: first-time setup",
+    "category": "Onboarding",
+    "summary": "Set up UKG Ready so you can clock in and out and get paid. About 5 minutes, done once.",
+    "time": "5 min",
+    "file": "ukg-setup.html"
+  },
+  {
+    "id": "calendar-setup",
+    "title": "Get your shifts on your calendar",
+    "category": "Onboarding",
+    "summary": "Google Calendar, Apple Calendar or Outlook, with reminders 3 days, 2 days, 1 day and 12 hours before.",
+    "time": "3 min",
+    "file": "calendar-setup.html"
+  },
+  {
+    "id": "shift-policies",
+    "title": "Shift rules: picking, dropping and covering",
+    "category": "Policies",
+    "summary": "The 72-hour rule, the required manager email, cover requests and feedback after every shift.",
+    "time": "2 min",
+    "file": "shift-policies.html"
+  }
+]
