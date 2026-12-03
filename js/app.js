@@ -160,7 +160,7 @@ function header() {
     <div class="who"><button class="btn ghost sm help" data-act="tour" aria-label="Replay the walkthrough">Help</button><button class="who-me" data-act="profile" aria-label="Edit your profile">${avatar(S.user.uid, S.user.name)}<span class="who-name">${h(pname(S.user.uid, S.user.name))}${isMgr() ? '<span class="role">Admin</span>' : ""}</span></button><button class="btn ghost sm" data-act="signout">Sign out</button></div>
   </div></header>`;
 }
-const footer = () => `<footer class="foot"><div class="wrap"><span class="overline">N42° Café &amp; Shop · Operated by Anchor Bay DECA</span>
+const footer = () => `<footer class="foot"><div class="wrap"><span class="overline">N42° Café &amp; Shop · Operated by Anchor Bay DECA · <a href="guide/" target="_blank" rel="noopener">Staff guidebook</a></span>
   ${S.store?.mode === "demo" ? `<button class="linkish" data-act="reset-demo">Reset demo data</button>` : ""}</div></footer>`;
 const demoBar = () => S.store?.mode === "demo"
   ? `<div class="demobar"><div class="wrap"><strong>Demo mode.</strong> Data stays in this browser and no emails are sent. Connect Firebase in <code>js/config.js</code> to go live.</div></div>` : "";
@@ -195,6 +195,7 @@ function signInView() {
           ${GIS_READY() ? `<div id="gsi-btn" class="gsi-btn"></div><button class="linkish" data-act="signin" data-v="google">Button not showing? Sign in another way</button>`
             : SIGN_IN_PROVIDERS.map((p) => `<button class="btn block ${p === SIGN_IN_PROVIDERS[0] ? "" : "ghost"}" data-act="signin" data-v="${p}">${p === "microsoft" ? MS_ICON + "Sign in with school Microsoft" : G_ICON + "Sign in with school Google"}</button>`).join("")}</div>`}
       ${S.authError ? `<p class="error" role="alert">${h(S.authError)}</p>` : ""}
+      <a class="guide-link" href="guide/" target="_blank" rel="noopener">New to N42°? Read the staff guidebook first ↗</a>
       <div class="note"><strong>How it works</strong><ol>
         <li>Pick shifts that fit your schedule, up to ${st.maxShiftsPerWeek || 10} a week between before- and after-school shifts.</li>
         <li>You'll get an email for every shift you pick, plus reminders 48 and 24 hours before.</li>
@@ -428,7 +429,8 @@ function resourcesView() {
   if (S.res) return guideView(S.res);
   const all = allResources(), cats = [...new Set([...RES_CATS, ...all.map((r) => r.category || "General")])].filter((c) => all.some((r) => (r.category || "General") === c));
   return `<div class="wrap page"><div class="head-row"><h1>Resources</h1></div>
-    <p class="lede">Everything you need to get set up and work a shift. New to staff? Start with the checklist and the Onboarding guides.</p>
+    <p class="lede">Everything you need to get set up and work a shift. New to staff? Start with the staff guidebook and your checklist.</p>
+    <a class="guide-hero" href="guide/" target="_blank" rel="noopener"><span class="gh-k">Start here</span><strong>N42° Staff Guidebook</strong><span>Tap through all six steps, from applying to your first shift, with a drop helper and a quick quiz.</span><span class="res-go">Open the guidebook ↗</span></a>
     ${checklistCard()}
     ${all.length ? cats.map((c) => `<section class="res-group"><h2 class="sub-h">${h(c)}</h2><div class="res-grid">
       ${all.filter((r) => (r.category || "General") === c).map((r) => r.kind === "guide"
