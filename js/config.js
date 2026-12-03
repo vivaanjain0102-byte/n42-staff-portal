@@ -29,7 +29,7 @@ export const MICROSOFT_TENANT = "organizations";
 export const GOOGLE_OAUTH_CLIENT_ID = "PASTE_GOOGLE_OAUTH_CLIENT_ID";
 // Google sign-in button (works in iPhone Safari): the Firebase project's "Web client (auto created by
 // Google Service)" ID from Google Cloud > APIs & Services > Credentials.
-export const GOOGLE_SIGNIN_CLIENT_ID = "PASTE_GOOGLE_SIGNIN_CLIENT_ID";
+export const GOOGLE_SIGNIN_CLIENT_ID = "436295894767-27sgffkje68nhaks1r1kanln4vveclkm.apps.googleusercontent.com";
 
 // 4) Only accounts from these domains can sign in.
 //    Keep this list in sync with firestore.rules.
