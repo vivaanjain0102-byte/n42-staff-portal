@@ -701,18 +701,39 @@ function openProfile(first = false) {
     document.body.appendChild(wrap); f.name.focus();
   });
 }
+// First-run flow runs ONCE per person, ever: welcome, profile, tour, then (new hires only) the checklist.
+// Rules that keep it from repeating:
+//  - it waits until the profile AND sign-offs have loaded; if either fails to load, it does nothing this visit
+//  - every step is remembered both in the person's Firestore profile and on this device
+//  - the checklist pop-up never appears for anyone approved, already submitted, returning staff, or admins
+const seenKey = (k) => "n42." + k + "." + S.user.uid;
+const seenHere = (k) => { try { return localStorage.getItem(seenKey(k)) === "1"; } catch { return false; } };
+const markSeen = (k, patch) => { try { localStorage.setItem(seenKey(k), "1"); } catch {}
+  if (patch) { Object.assign(S.profile, patch); S.store.saveProfile(S.user, patch).catch(() => {}); } };
 async function firstRun() {
+  if (S.firstRunDone) return; S.firstRunDone = true;
   for (let i = 0; i < 20 && !S.people; i++) await new Promise((r) => setTimeout(r, 150));
-  const p = await S.profileReady; if (p) S.profile = { ...p, ...S.profile };
-  if ((S.profile.welcomeDone || isMgr()) && !S.people?.get(S.user.uid) && !S.profNudged) { S.profNudged = true; await openProfile(true); }
-  if (S.profile.welcomeDone || isMgr()) { if (!S.profile.tourDone && !tourSeen()) startTour(); else if (obStatus(S.profile, S.signoffs) === "none" && S.profile.staffType === "new" && !S.obNudged) { S.obNudged = true; openChecklistModal(); } return; }
-  const kind = await welcomeFlow();
-  if (!S.people?.get(S.user.uid)) await openProfile(true);
-  const patch = { welcomeDone: true, staffType: kind };
-  if (kind === "existing") patch.onboarding = { status: "existing", at: Date.now(), mailed: false };
-  Object.assign(S.profile, patch);
-  try { await S.store.saveProfile(S.user, patch); } catch {}
-  startTour(() => { if (kind === "new") openChecklistModal(); else toast("Thanks! Vivaan and Mr. Yono will confirm you're on staff.", "success"); });
+  const [p, so] = await Promise.all([S.profileReady, S.signoffsReady]);
+  if (p === null || so === null) return; // couldn't load: never guess, or we'd repeat the welcome flow
+  S.profile = { ...p, ...S.profile }; S.signoffs = so || {};
+  const status = obStatus(S.profile, S.signoffs);
+  const settled = isMgr() || ["approved", "submitted", "existing"].includes(status);
+  const welcomed = S.profile.welcomeDone || seenHere("welcome") || settled;
+  const toured = S.profile.tourDone || seenHere("tour") || tourSeen();
+  if (!welcomed) {
+    const kind = await welcomeFlow();
+    const patch = { welcomeDone: true, staffType: kind };
+    if (kind === "existing") patch.onboarding = { status: "existing", at: Date.now(), mailed: false };
+    markSeen("welcome", patch);
+    if (!S.people?.get(S.user.uid)) await openProfile(true);
+    markSeen("tour", { tourDone: true });
+    startTour(() => { if (kind === "new" && !["approved", "submitted"].includes(obStatus(S.profile, S.signoffs))) openChecklistModal(); else if (kind === "existing") toast("Thanks! Vivaan and Mr. Yono will confirm you're on staff.", "success"); });
+    return;
+  }
+  if (!S.people?.get(S.user.uid) && !seenHere("profile")) { markSeen("profile"); await openProfile(true); }
+  if (!toured) { markSeen("tour", { tourDone: true }); startTour(); return; }
+  // Gentle checklist reminder: new hires who haven't submitted yet, once per device
+  if (!settled && status === "none" && S.profile.staffType === "new" && !seenHere("checklist")) { markSeen("checklist"); openChecklistModal(); }
 }
 function openChecklistModal() {
   const items = checklist(); if (!items.length) return;
@@ -1003,6 +1024,7 @@ function autoSyncGoogle() {
 
 // ------------------------------------------------------------ tour
 function startTour(after) {
+  try { localStorage.setItem("n42.tour." + S.user.uid, "1"); } catch {}
   S.tab = "schedule"; S.survey = null; S.res = null; render();
   const steps = [
     { title: "Welcome to the N42° staff portal", body: "Here's a quick tour of where everything is. It takes 30 seconds." },
@@ -1398,13 +1420,13 @@ addEventListener("unhandledrejection", (e) => { if (!S.authSeen) bootFail(e.reas
       });
       S.store.mySurveys(user.uid).then((set) => { S.mySurveys = set; if (S.wantSurvey) { S.wantSurvey = false; const p = pendingSurveys()[0]; if (p) S.survey = p.id; else S.tab = "my"; } if (!busyForm() || S.survey) render(); }).catch(() => {});
       S.store.getProfile(user.uid).then((p) => { S.profile = p || {}; if (!busyForm()) render(); }).catch(() => {});
-      S.store.getSignoffs(user.uid).then((p) => { S.signoffs = p || {}; if (!busyForm()) render(); }).catch(() => {});
+      S.signoffsReady = S.store.getSignoffs(user.uid).then((p) => { S.signoffs = p || {}; if (!busyForm()) render(); return S.signoffs; }).catch(() => null);
       S.tradesUnsub = S.store.watchTrades(user.uid, (list) => { S.trades = list; if (!busyForm()) render(); });
       S.store.robotLastRun().then((t) => { S.robotOk = !!t && Date.now() - new Date(t).getTime() < 30 * 60e3; }).catch(() => {});
-      S.profileReady = S.store.getProfile(user.uid).catch(() => ({}));
+      S.profileReady = S.store.getProfile(user.uid).catch(() => null);
       Promise.all([S.profileReady, new Promise((r) => setTimeout(r, 700))]).then(() => { if (S.user && S.settings && !S.survey) firstRun(); });
     }
-    if (!user) { S.tradesUnsub?.(); S.tradesUnsub = null; S.trades = []; S.profile = {}; S.signoffs = {}; S.settingsUnsub?.(); S.settingsUnsub = null; S.peopleUnsub?.(); S.peopleUnsub = null; S.people = new Map(); S.unsub?.(); S.unsub = null; S.rangeKey = ""; }
+    if (!user) { S.tradesUnsub?.(); S.tradesUnsub = null; S.trades = []; S.profile = {}; S.signoffs = {}; S.settingsUnsub?.(); S.settingsUnsub = null; S.peopleUnsub?.(); S.peopleUnsub = null; S.people = new Map(); S.firstRunDone = false; S.unsub?.(); S.unsub = null; S.rangeKey = ""; }
     render();
   });
   setInterval(() => { if (S.user && S.settings && !S.draft && !busyForm() && ["schedule", "my", "calendar"].includes(S.tab)) render(); }, 60000);
