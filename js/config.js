@@ -27,6 +27,9 @@ export const MICROSOFT_TENANT = "organizations";
 //    Google Cloud (same project as Firebase). Leave as-is to hide the
 //    Google Calendar button (Apple/Outlook calendar files still work).
 export const GOOGLE_OAUTH_CLIENT_ID = "PASTE_GOOGLE_OAUTH_CLIENT_ID";
+// Google sign-in button (works in iPhone Safari): the Firebase project's "Web client (auto created by
+// Google Service)" ID from Google Cloud > APIs & Services > Credentials.
+export const GOOGLE_SIGNIN_CLIENT_ID = "PASTE_GOOGLE_SIGNIN_CLIENT_ID";
 
 // 4) Only accounts from these domains can sign in.
 //    Keep this list in sync with firestore.rules.
@@ -38,6 +41,15 @@ export const ALLOWED_DOMAINS = [
 
 // 5) Owners are always full administrators and can never be locked out.
 //    Keep this list in sync with firestore.rules.
+// Hiring: shown on the sign-in page until the posting closes.
+export const HIRING = {
+  title: "Student School Store Associates (current students only)",
+  jobId: "5912500",
+  url: "https://www.schoolspring.com/",
+  closes: "2027-06-04",
+  who: "Open to current Anchor Bay High School CTE students approved by Mr. Yono."
+};
+
 export const OWNER_EMAILS = [
   "jainv0134@students.abs.misd.net",
   "jainv0134@absstudents.abs.misd.net",
@@ -85,7 +97,8 @@ export const DEFAULT_SETTINGS = {
     { id: "sops", label: "Review the official N42° Café & Shop SOPs (Resources)" },
     { id: "drinks", label: "Make the core drinks with a trainer" }
   ],
-  requireChecklist: false,  // true = staff can't pick shifts until onboarding is approved
+  requireChecklist: true,   // true = staff can't pick shifts until Mr. Yono or Vivaan approves them
+  payRate: 15,              // dollars per hour, for the pay estimates students see (UKG is the official record)
   // Opening / closing checklists the crew taps through during a shift.
   // Starter lists: edit them in Manager > Settings to match the real routine.
   openingChecklist: [

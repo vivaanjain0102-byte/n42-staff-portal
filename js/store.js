@@ -1,7 +1,7 @@
 // Data layer. Two interchangeable backends with the same API:
 //   live  -> Firebase Auth (Microsoft / Google) + Cloud Firestore
 //   demo  -> localStorage in this browser only (until Firebase is configured)
-import { FIREBASE_CONFIG, ALLOWED_DOMAINS, OWNER_EMAILS, DEFAULT_SETTINGS, MICROSOFT_TENANT } from "./config.js";
+import { FIREBASE_CONFIG, ALLOWED_DOMAINS, OWNER_EMAILS, DEFAULT_SETTINGS, MICROSOFT_TENANT, GOOGLE_SIGNIN_CLIENT_ID } from "./config.js";
 
 export const isConfigured = () =>
   !!(FIREBASE_CONFIG && FIREBASE_CONFIG.apiKey && !FIREBASE_CONFIG.apiKey.startsWith("PASTE"));
@@ -64,6 +64,18 @@ async function firebaseStore() {
         cb(user); // don't wait on the network before showing the portal
         setDoc(doc(db, "users", u.uid), { name: user.name, email, lastSeen: serverTimestamp() }, { merge: true }).catch((e) => console.warn(e));
       });
+    },
+    // Google's own sign-in button (Google Identity Services). It signs in on this page, so it works in
+    // iPhone Safari and other browsers that block the separate firebaseapp.com sign-in page's storage.
+    async mountGoogleButton(el, onErr) {
+      try {
+        await new Promise((ok, no) => { if (window.google?.accounts?.id) return ok();
+          const sc = document.querySelector("script[data-gsi]") || Object.assign(document.createElement("script"), { src: "https://accounts.google.com/gsi/client", async: true });
+          sc.dataset.gsi = "1"; sc.addEventListener("load", ok); sc.addEventListener("error", () => no(new Error("Couldn't load Google sign-in."))); if (!sc.isConnected) document.head.appendChild(sc); });
+        google.accounts.id.initialize({ client_id: GOOGLE_SIGNIN_CLIENT_ID, ux_mode: "popup", hd: "students.abs.misd.net",
+          callback: async (r) => { try { await A.signInWithCredential(auth, A.GoogleAuthProvider.credential(r.credential)); } catch (e) { console.error(e); onErr?.("Sign-in didn't finish. Try again, or use the other sign-in link."); } } });
+        el.innerHTML = ""; google.accounts.id.renderButton(el, { type: "standard", theme: "filled_blue", size: "large", shape: "pill", text: "signin_with", width: Math.min(360, el.clientWidth || 320) });
+      } catch (e) { console.warn(e); onErr?.("", true); }
     },
     async signIn(provider) {
       let p;

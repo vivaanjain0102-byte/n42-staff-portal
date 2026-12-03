@@ -18,6 +18,12 @@ service cloud.firestore {
     }
     function settingsPath() { return /databases/$(database)/documents/config/settings; }
     function settings() { return get(settingsPath()).data; }
+    // Mr. Yono / Vivaan approval before picking shifts (when the setting is on)
+    function approvedStaff() {
+      return !settings().get('requireChecklist', false)
+        || (exists(/databases/$(database)/documents/signoffs/$(request.auth.uid))
+            && get(/databases/$(database)/documents/signoffs/$(request.auth.uid)).data.get('_approved', null) != null);
+    }
     function isAdmin() { return isOwner() || (schoolUser() && exists(settingsPath()) && email() in settings().admins); }
 
     // config/settings (shift times, rules, admins) and config/robot (email robot heartbeat)
@@ -60,7 +66,7 @@ service cloud.firestore {
       allow read: if schoolUser();
 
       // A student creates a slot by being its first person, at the official capacity
-      allow create: if isAdmin() || (schoolUser()
+      allow create: if isAdmin() || (schoolUser() && approvedStaff()
         && slotId == request.resource.data.date + '_' + request.resource.data.templateId
         && request.resource.data.keys().hasOnly(['date', 'templateId', 'capacity', 'members'])
         && newMembers().keys().hasOnly([request.auth.uid])
@@ -68,8 +74,9 @@ service cloud.firestore {
         && request.resource.data.capacity == settings().templateCaps[request.resource.data.templateId]);
 
       allow update: if isAdmin() || (schoolUser() && (
-        // join or leave yourself, never past capacity
+        // join (once approved) or leave yourself, never past capacity
         (onlyChanged(['members', 'cover'])
+          && (approvedStaff() || !(request.auth.uid in newMembers()))
           && membersChanged().hasOnly([request.auth.uid])
           && coverChanged().hasOnly([request.auth.uid])
           && newMembers().size() <= resource.data.capacity
@@ -93,7 +100,7 @@ service cloud.firestore {
         // accept a trade
         || (onlyChanged(['members', 'lastTrade']) && tradeOk())
         // take over a spot someone posted for cover
-        || (onlyChanged(['members', 'cover'])
+        || (onlyChanged(['members', 'cover']) && approvedStaff()
           && membersChanged().size() == 2
           && request.auth.uid in membersChanged()
           && !(request.auth.uid in resource.data.members)

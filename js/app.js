@@ -1,5 +1,5 @@
 import { createStore, isManager, ymd, mondayOf } from "./store.js";
-import { ALLOWED_DOMAINS, SIGN_IN_PROVIDERS } from "./config.js";
+import { ALLOWED_DOMAINS, SIGN_IN_PROVIDERS, HIRING, GOOGLE_SIGNIN_CLIENT_ID } from "./config.js";
 import { buildICS, googleAvailable, googleConnected, googleWanted, connectGoogle, disconnectGoogle, syncGoogle } from "./calendar.js";
 import { runTour } from "./tour.js";
 import { makeBinder } from "./binder.js";
@@ -83,6 +83,9 @@ const checklist = () => S.settings.checklist || [];
 const signedCount = (so = S.signoffs) => checklist().filter((i) => so?.[i.id]).length;
 const approved = (so = S.signoffs) => !!so?._approved;
 const obStatus = (p, so) => approved(so) ? "approved" : so?._returned && (p?.onboarding?.at || 0) <= so._returned.at ? "returned" : p?.onboarding?.status || "none";
+const rate = () => Number(S.settings?.payRate) || 0;
+const payOf = (sh) => (minutes(sh.t.start, sh.t.end) / 60) * rate();
+const usd = (n) => "$" + (Math.round(n * 100) / 100).toFixed(n % 1 ? 2 : 0);
 const blockedByChecklist = () => S.settings.requireChecklist && !isMgr() && !approved();
 const availText = (p) => S.settings.templates.map((t) => { const d = (availOf(p)[t.id] || []).map(Number).sort(); return d.length ? `${t.label.split(" ")[0]}: ${d.map((x) => DAY[x].slice(0, 2)).join(" ")}` : ""; }).filter(Boolean).join(" · ") || "Not set";
 const monthKey = (d) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
@@ -109,7 +112,7 @@ function statusOf(s, weekIdx) {
   }
   if (overMax) return { key: "max", label: "Weekly max reached" };
   if (clash) return { key: "clash", label: `Overlaps ${clash.t.label}` };
-  if (blockedByChecklist()) return { key: "blocked", label: "Finish onboarding first" };
+  if (blockedByChecklist()) return { key: "blocked", label: ["submitted", "existing"].includes(obStatus(S.profile, S.signoffs)) ? "Waiting for approval" : "Finish onboarding first" };
   return { key: "open", label: "Pick up", act: "claim" };
 }
 
@@ -165,6 +168,11 @@ const demoBar = () => S.store?.mode === "demo"
 // ------------------------------------------------------------ sign in
 const MS_ICON = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M3 3h8.5v8.5H3zM12.5 3H21v8.5h-8.5zM3 12.5h8.5V21H3zM12.5 12.5H21V21h-8.5z"/></svg>`;
 const G_ICON = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M21.6 12.2c0-.7-.1-1.4-.2-2H12v3.8h5.4a4.6 4.6 0 0 1-2 3v2.5h3.2c1.9-1.7 3-4.3 3-7.3zM12 22c2.7 0 5-.9 6.6-2.4l-3.2-2.5c-.9.6-2 1-3.4 1-2.6 0-4.8-1.8-5.6-4.1H3.1v2.6A10 10 0 0 0 12 22zM6.4 14a6 6 0 0 1 0-3.9V7.5H3.1a10 10 0 0 0 0 9zM12 5.9c1.5 0 2.8.5 3.8 1.5l2.9-2.9A10 10 0 0 0 3.1 7.5L6.4 10C7.2 7.7 9.4 5.9 12 5.9z"/></svg>`;
+const GIS_READY = () => !String(GOOGLE_SIGNIN_CLIENT_ID || "").startsWith("PASTE") && !S.gsiFailed;
+function mountGsi() {
+  const el = document.getElementById("gsi-btn"); if (!el || !S.store?.mountGoogleButton) return;
+  S.store.mountGoogleButton(el, (err, failed) => { if (failed) S.gsiFailed = true; S.authError = err || ""; render(); });
+}
 function signInView() {
   const demo = S.store.mode === "demo", st = S.settings || {};
   return `${demoBar()}<main class="signin">
@@ -183,14 +191,17 @@ function signInView() {
           <label class="field"><span>School email</span><input name="email" type="email" required placeholder="name@${h(ALLOWED_DOMAINS[0])}"></label>
           <label class="check"><input type="checkbox" name="manager"><span>Sign in as an admin (demo only)</span></label>
           <button class="btn block" type="submit">Sign in</button></form>`
-        : `<p class="muted">Use your Anchor Bay school email.</p><div class="stack-form">
-          ${SIGN_IN_PROVIDERS.map((p) => `<button class="btn block ${p === SIGN_IN_PROVIDERS[0] ? "" : "ghost"}" data-act="signin" data-v="${p}">${p === "microsoft" ? MS_ICON + "Sign in with school Microsoft" : G_ICON + "Sign in with school Google"}</button>`).join("")}</div>`}
+        : `<p class="muted">Use your @students.abs.misd.net Google account.</p><div class="stack-form">
+          ${GIS_READY() ? `<div id="gsi-btn" class="gsi-btn"></div><button class="linkish" data-act="signin" data-v="google">Button not showing? Sign in another way</button>`
+            : SIGN_IN_PROVIDERS.map((p) => `<button class="btn block ${p === SIGN_IN_PROVIDERS[0] ? "" : "ghost"}" data-act="signin" data-v="${p}">${p === "microsoft" ? MS_ICON + "Sign in with school Microsoft" : G_ICON + "Sign in with school Google"}</button>`).join("")}</div>`}
       ${S.authError ? `<p class="error" role="alert">${h(S.authError)}</p>` : ""}
       <div class="note"><strong>How it works</strong><ol>
         <li>Pick shifts that fit your schedule, up to ${st.maxShiftsPerWeek || 10} a week between before- and after-school shifts.</li>
         <li>You'll get an email for every shift you pick, plus reminders 48 and 24 hours before.</li>
         <li>Need to drop? You must do it at least ${st.dropCutoffHours || 72} hours ahead <b>and</b> email or text a manager through the portal. Both are required.</li>
         <li>New to staff? You'll get a short checklist to finish and submit for approval.</li></ol></div>
+      ${new Date() <= new Date(HIRING.closes + "T23:59:59") ? `<div class="hire"><b>Not on staff yet?</b> Apply on SchoolSpring for <i>${h(HIRING.title)}</i>, Job ID ${h(HIRING.jobId)}. ${h(HIRING.who)} Applications close ${h(new Date(HIRING.closes + "T12:00").toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }))}.
+        <a class="btn ghost sm" href="${h(HIRING.url)}" target="_blank" rel="noopener">Open SchoolSpring</a></div>` : ""}
     </div></section></main>${footer()}`;
 }
 
@@ -223,7 +234,7 @@ function shiftCard(s) {
     : `<span class="state">${h(st.label)}</span>`;
   return `<article class="shift s-${st.key} ${am ? "t-am" : "t-pm"} ${usual ? "fits" : ""}">
     <div class="shift-h"><span class="sico" aria-hidden="true">${am ? ICON_SUN : ICON_SET}</span>
-      <div class="sh-t"><h3>${h(s.t.label)}${usual ? '<span class="usual">Fits your schedule</span>' : ""}</h3><span class="time">${fmtTime(s.t.start)} – ${fmtTime(s.t.end)}</span></div>
+      <div class="sh-t"><h3>${h(s.t.label)}${usual ? '<span class="usual">Fits your schedule</span>' : ""}</h3><span class="time">${fmtTime(s.t.start)} – ${fmtTime(s.t.end)}${rate() ? ` · <b class="pay">${usd(payOf(s))}</b>` : ""}</span></div>
       <span class="spill ${pill[0]}">${pill[1]}</span></div>
     <ul class="crew" aria-label="Who's working">${members.map(([uid, m]) => `<li class="${uid === S.user.uid ? "me" : ""} ${s.cover[uid] ? "cov" : ""}">${person(uid, m.name)}${s.cover[uid] ? "<em>needs cover</em>" : ""}</li>`).join("")}${'<li class="empty"><span class="person"><span class="av ghost" aria-hidden="true">+</span><span class="pn">Open</span></span></li>'.repeat(empties)}</ul>
     ${btn}</article>`;
@@ -276,7 +287,8 @@ function scheduleView() {
   const pastN = S.week === 0 ? weekDays(0).filter((d) => ymd(d) < ymd(now())).length : 0;
   const pastBtn = pastN ? `<button class="past-toggle" data-act="toggle-past">${S.showPast ? "Hide earlier days" : `Show earlier this week (${pastN} day${pastN === 1 ? "" : "s"})`}</button>` : "";
   return `<div class="wrap page">${tradeOffers()}${todayCard()}${surveyBanner()}${sotmBanner()}
-    ${blockedByChecklist() ? `<div class="banner"><span><b>Finish onboarding to pick shifts.</b> ${signedCount()} of ${checklist().length} checklist items are signed off.</span><button class="btn sm" data-act="tab" data-v="resources">Open checklist</button></div>` : ""}
+    ${blockedByChecklist() ? (["submitted", "existing"].includes(obStatus(S.profile, S.signoffs)) ? `<div class="banner pending"><span><b>You're waiting on approval.</b> Mr. Yono or Vivaan will approve you soon, and you'll be able to pick shifts right after. You can look around in the meantime.</span></div>`
+      : `<div class="banner"><span><b>Finish onboarding to pick shifts.</b> Complete your new-hire checklist and submit it. Mr. Yono or Vivaan approves it, then you can pick shifts.</span><button class="btn sm" data-act="tab" data-v="resources">Open checklist</button></div>`) : ""}
     <div class="head-row"><div><h1>Pick your shifts</h1><p class="muted head-sub">Up to ${S.settings.maxShiftsPerWeek} a week. You've picked <b>${myWeekCount(S.week)}</b> this week.</p></div>${nextChip()}</div>
     ${weekPicker()}
     <div class="sched-bar"><div class="seg" role="tablist" aria-label="Show">${filt.map(([k, l]) => `<button class="${f === k ? "on" : ""}" role="tab" aria-selected="${f === k}" data-act="sched-filter" data-v="${k}">${l}</button>`).join("")}</div>
@@ -337,7 +349,9 @@ function myView() {
   return `<div class="wrap page"><div class="head-row"><h1>My shifts</h1></div>
     <div class="stats"><div class="stat"><b>${list.length}</b><span>Upcoming shifts</span></div>
       <div class="stat"><b>${(mins / 60).toFixed(1)}</b><span>Hours scheduled</span></div>
-      <div class="stat"><b>${myWeekCount(0)}</b><span>This week</span></div></div>
+      ${rate() ? `<div class="stat"><b>${usd(list.reduce((a, x) => a + payOf(x), 0))}</b><span>Upcoming pay (estimate)</span></div>
+      <div class="stat"><b>${usd(myPast().filter((x) => x.attendance[S.user.uid] !== "absent").reduce((a, x) => a + payOf(x), 0))}</b><span>Earned so far (estimate)</span></div>` : `<div class="stat"><b>${myWeekCount(0)}</b><span>This week</span></div>`}</div>
+    ${rate() ? `<p class="muted sm pay-note">Estimates at ${usd(rate())}/hour. Your official hours and pay come from UKG.</p>` : ""}
     ${calendarPanel()}${installCard()}
     ${pend.length ? `<h2 class="sub-h">Feedback to give</h2><ul class="mylist">${pend.map((s) => `<li>
       <span class="cal"><b>${s.day.getDate()}</b>${MON[s.day.getMonth()]}</span><span class="mi"><strong>${h(s.t.label)}</strong><span>${DAY[s.day.getDay()]} · ${fmtTime(s.t.start)} – ${fmtTime(s.t.end)}</span></span>
@@ -516,6 +530,7 @@ function settingsView() {
     <h2 class="sub-h wide">Scheduling rules</h2>
     <label class="field"><span>Booking window</span><select name="windowWeeks">${[2, 3, 4].map((n) => `<option value="${n}" ${Number(d.windowWeeks) === n ? "selected" : ""}>${n} weeks ahead</option>`).join("")}</select></label>
     <label class="field"><span>Max shifts per student, per week</span><input type="number" min="1" max="20" name="maxShiftsPerWeek" value="${h(d.maxShiftsPerWeek)}"></label>
+    <label class="field"><span>Pay rate ($ per hour, for estimates)</span><input type="number" min="0" step="0.25" name="payRate" value="${h(d.payRate ?? 15)}"></label>
     <label class="field"><span>Drop cutoff (hours before shift)</span><input type="number" min="0" max="336" name="dropCutoffHours" value="${h(d.dropCutoffHours)}"></label>
     <label class="field"><span>Live portal link (used in emails)</span><input type="url" name="portalUrl" value="${h(d.portalUrl)}" placeholder="https://yourname.github.io/n42-staff-portal/"></label>
     <h2 class="sub-h wide">Announcement banner</h2>
@@ -534,7 +549,7 @@ function settingsView() {
       <label class="check"><input type="checkbox" name="tradesEnabled" ${d.tradesEnabled ? "checked" : ""}><span>Let staff trade shifts with each other</span></label></div>
     <h2 class="sub-h wide">New-hire checklist</h2>
     <label class="field wide"><span>Checklist items (one per line)</span><textarea name="checklist" rows="7">${h((d.checklist || []).map((i) => i.label).join("\n"))}</textarea><small>Renaming an item keeps its sign-offs only if the wording stays the same.</small></label>
-    <label class="check wide"><input type="checkbox" name="requireChecklist" ${d.requireChecklist ? "checked" : ""}><span>Staff can't pick shifts until their onboarding is approved (admins are exempt)</span></label>
+    <label class="check wide"><input type="checkbox" name="requireChecklist" ${d.requireChecklist ? "checked" : ""}><span>Staff can't pick shifts until a manager approves them (admins are exempt)</span></label>
     <h2 class="sub-h wide">Opening and closing checklists</h2>
     <label class="field"><span>Opening (one step per line)</span><textarea name="openingChecklist" rows="6">${h((d.openingChecklist || []).map((i) => i.label).join("\n"))}</textarea></label>
     <label class="field"><span>Closing (one step per line)</span><textarea name="closingChecklist" rows="6">${h((d.closingChecklist || []).map((i) => i.label).join("\n"))}</textarea><small>Pick which shift uses which list on the Shift times tab.</small></label>
@@ -952,7 +967,7 @@ function reportView() {
 // ------------------------------------------------------------ render
 function render() {
   if (!S.store) { $app.innerHTML = `<div class="loading">${logo()}</div>`; return wireLogos(); }
-  if (!S.user) { $app.innerHTML = signInView(); return wireLogos(); }
+  if (!S.user) { $app.innerHTML = signInView(); wireLogos(); return mountGsi(); }
   if (!S.settings?.templates) { $app.innerHTML = `<div class="loading">${logo()}</div>`; return wireLogos(); }
   if (S.tab === "manager" && !isMgr()) S.tab = "schedule";
   if (S.week >= Number(S.settings.windowWeeks)) S.week = 0;
@@ -1274,7 +1289,7 @@ function syncSettingsForm() {
     managerEmailMode: String(fd.get("managerEmailMode")), dailyDigest: !!fd.get("dailyDigest"), surveyEnabled: !!fd.get("surveyEnabled"),
     waitlistEnabled: !!fd.get("waitlistEnabled"), tradesEnabled: !!fd.get("tradesEnabled"), requireChecklist: !!fd.get("requireChecklist"),
     openingChecklist: listFrom(fd.get("openingChecklist"), S.draft.openingChecklist), closingChecklist: listFrom(fd.get("closingChecklist"), S.draft.closingChecklist),
-    txnsPerStaff: Number(fd.get("txnsPerStaff")) || 25,
+    txnsPerStaff: Number(fd.get("txnsPerStaff")) || 25, payRate: Number(fd.get("payRate")) || 0,
     checklist: String(fd.get("checklist") || "").split("\n").map((x) => x.trim()).filter(Boolean).map((label) => ({ id: (S.draft.checklist || []).find((i) => i.label === label)?.id || label.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 40), label })),
   });
 }
