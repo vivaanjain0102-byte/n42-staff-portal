@@ -260,7 +260,7 @@ function send_(o) {
 function quotaOk_() { return MailApp.getRemainingDailyQuota() > 5; }
 function card_(title, inner, cta, url) {
   return '<div style="font-family:Arial,Helvetica,sans-serif;max-width:560px;margin:0 auto;color:#4d4d4d;font-size:15px;line-height:1.55">' +
-    '<div style="background:#cc0000;color:#fff;padding:18px 24px;font-weight:bold;font-size:18px;letter-spacing:.02em">N42° CAFÉ &amp; SHOP</div>' +
+    '<div style="background:#cc0000;color:#fff;padding:14px 24px;font-weight:bold;font-size:18px;letter-spacing:.02em"><img src="' + PORTAL_URL + 'assets/n42-cafe-white.png" width="44" height="44" alt="" style="vertical-align:middle;margin-right:12px;border:0">N42° Café &amp; Shop</div>' +
     '<div style="border:1px solid #e0e0e0;border-top:0;padding:24px">' +
     '<h2 style="margin:0 0 14px;color:#000;font-size:20px;text-transform:uppercase">' + esc_(title) + '</h2>' + inner +
     (cta ? '<p style="margin:22px 0 4px"><a href="' + url + '" style="background:#cc0000;color:#fff;padding:12px 20px;text-decoration:none;font-weight:bold;font-size:13px;letter-spacing:.08em;text-transform:uppercase">' + esc_(cta) + '</a></p>' : '') +
