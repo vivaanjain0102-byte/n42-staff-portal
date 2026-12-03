@@ -25,6 +25,17 @@ const fmtTime = (t) => { let [H, M] = t.split(":").map(Number); const ap = H >= 
 const fmtDay = (d) => `${MON[d.getMonth()]} ${d.getDate()}`;
 const niceDay = (d) => `${DAY[d.getDay()][0]}${DAY[d.getDay()].slice(1).toLowerCase()}, ${MONL[d.getMonth()].slice(0, 3)} ${d.getDate()}`;
 const short = (name) => { const p = String(name).trim().split(/\s+/); return p.length > 1 ? `${p[0]} ${p[p.length - 1][0]}.` : p[0]; };
+// ---------- people: display names + photos from public profiles
+const AV_HUES = ["#cc0000", "#e8590c", "#d6336c", "#7048e8", "#1c7ed6", "#0c8599", "#2b8a3e", "#5c940d", "#495057"];
+const hueOf = (k) => AV_HUES[[...String(k)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7) % AV_HUES.length];
+const pname = (uid, fallback = "") => S.people?.get(uid)?.name || short(fallback || "Staff member");
+const initials = (n) => String(n || "?").trim().split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
+function avatar(uid, fallback = "", cls = "") {
+  const p = S.people?.get(uid), n = p?.name || fallback;
+  return p?.photo ? `<img class="av ${cls}" src="${h(p.photo)}" alt="" loading="lazy">`
+    : `<span class="av ${cls}" style="--av:${hueOf(uid || n)}" aria-hidden="true">${h(initials(n))}</span>`;
+}
+const person = (uid, fallback, cls = "") => `<span class="person ${cls}">${avatar(uid, fallback)}<span class="pn">${uid === S.user?.uid ? "You" : h(pname(uid, fallback))}</span></span>`;
 const minutes = (a, b) => { const [h1, m1] = a.split(":").map(Number), [h2, m2] = b.split(":").map(Number); return h2 * 60 + m2 - (h1 * 60 + m1); };
 const parseDate = (s) => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
 const isMgr = () => isManager(S.user, S.settings);
@@ -143,7 +154,7 @@ function header() {
   return `<header class="top"><div class="wrap top-in">
     <a class="brand" href="#" data-act="tab" data-v="schedule">${logo()}<span class="brand-sub">Staff portal</span></a>
     <nav class="tabs" aria-label="Sections">${tabs.map(([k, l]) => `<button class="tab ${S.tab === k ? "on" : ""}" data-act="tab" data-v="${k}" ${S.tab === k ? 'aria-current="page"' : ""}>${l}${k === "my" && badge ? `<span class="dot" aria-label="${badge} feedback to give">${badge}</span>` : ""}</button>`).join("")}</nav>
-    <div class="who"><button class="btn ghost sm help" data-act="tour" aria-label="Replay the walkthrough">Help</button><span class="who-name">${h(short(S.user.name))}${isMgr() ? '<span class="role">Admin</span>' : ""}</span><button class="btn ghost sm" data-act="signout">Sign out</button></div>
+    <div class="who"><button class="btn ghost sm help" data-act="tour" aria-label="Replay the walkthrough">Help</button><button class="who-me" data-act="profile" aria-label="Edit your profile">${avatar(S.user.uid, S.user.name)}<span class="who-name">${h(pname(S.user.uid, S.user.name))}${isMgr() ? '<span class="role">Admin</span>' : ""}</span></button><button class="btn ghost sm" data-act="signout">Sign out</button></div>
   </div></header>`;
 }
 const footer = () => `<footer class="foot"><div class="wrap"><span class="overline">N42° Café &amp; Shop · Operated by Anchor Bay DECA</span>
@@ -198,19 +209,24 @@ function weekPicker() {
 }
 
 // ------------------------------------------------------------ schedule
+const ICON_SUN = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>`;
+const ICON_SET = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M17 18a5 5 0 0 0-10 0M12 2v7M4.2 10.2l1.4 1.4M1 18h2M21 18h2M18.4 11.6l1.4-1.4M23 22H1M16 5l-4 4-4-4"/></svg>`;
 function shiftCard(s) {
-  const st = statusOf(s, S.week), taken = count(s);
-  const crew = Object.entries(s.members).sort((a, b) => a[1].at - b[1].at)
-    .map(([uid, m]) => `<li class="${uid === S.user.uid ? "me" : ""}">${uid === S.user.uid ? "You" : h(short(m.name))}${s.cover[uid] ? '<em>needs cover</em>' : ""}</li>`).join("");
-  const empties = Math.max(0, s.capacity - taken);
-  const wl = waitIds(s).length;
-  const btn = st.act ? `<button class="btn ${["drop", "cover-cancel", "cover", "wait-leave", "wait-join"].includes(st.act) ? "ghost" : ""} sm block" data-act="${st.act}" data-id="${s.id}" ${st.from ? `data-from="${h(st.from)}"` : ""}>${h(st.label)}</button>`
-    : `<span class="state">${h(st.label)}</span>`;
+  const st = statusOf(s, S.week), taken = count(s), am = Number(s.t.start.slice(0, 2)) < 12;
+  const members = Object.entries(s.members).sort((a, b) => a[1].at - b[1].at);
+  const empties = Math.max(0, s.capacity - taken), wl = waitIds(s).length;
   const usual = fits(s) && !mine(s) && s.start > now() && !closed(s.date);
-  return `<article class="shift s-${st.key} ${usual ? "fits" : ""}">
-    <div class="shift-h"><h3>${h(s.t.label)}${usual ? '<span class="usual">Usual</span>' : ""}</h3><span class="time">${fmtTime(s.t.start)} – ${fmtTime(s.t.end)}</span></div>
-    <div class="fill"><span class="bar"><i style="width:${Math.min(100, (taken / s.capacity) * 100)}%"></i></span><span class="num">${taken} of ${s.capacity}</span></div>
-    <ul class="crew">${crew}${'<li class="empty">Open</li>'.repeat(empties)}</ul>${wl ? `<span class="wl">Waitlist: ${wl}</span>` : ""}${btn}</article>`;
+  const pill = mine(s) ? (s.cover[S.user.uid] ? ["warn", "Cover requested"] : s.end < now() ? ["", "Worked"] : ["me", "You're on this shift"])
+    : st.key === "past" || st.key === "done" ? ["", "Past"] : empties ? ["open", `${empties} spot${empties === 1 ? "" : "s"} left`] : ["full", wl ? `Full · ${wl} waiting` : "Full"];
+  const ghost = ["drop", "cover-cancel", "cover", "wait-leave", "wait-join"].includes(st.act);
+  const btn = ["past", "done"].includes(st.key) ? "" : st.act ? `<button class="btn ${ghost ? "ghost" : ""} block" data-act="${st.act}" data-id="${s.id}" ${st.from ? `data-from="${h(st.from)}"` : ""}>${h(st.label)}</button>`
+    : `<span class="state">${h(st.label)}</span>`;
+  return `<article class="shift s-${st.key} ${am ? "t-am" : "t-pm"} ${usual ? "fits" : ""}">
+    <div class="shift-h"><span class="sico" aria-hidden="true">${am ? ICON_SUN : ICON_SET}</span>
+      <div class="sh-t"><h3>${h(s.t.label)}${usual ? '<span class="usual">Fits your schedule</span>' : ""}</h3><span class="time">${fmtTime(s.t.start)} – ${fmtTime(s.t.end)}</span></div>
+      <span class="spill ${pill[0]}">${pill[1]}</span></div>
+    <ul class="crew" aria-label="Who's working">${members.map(([uid, m]) => `<li class="${uid === S.user.uid ? "me" : ""} ${s.cover[uid] ? "cov" : ""}">${person(uid, m.name)}${s.cover[uid] ? "<em>needs cover</em>" : ""}</li>`).join("")}${'<li class="empty"><span class="person"><span class="av ghost" aria-hidden="true">+</span><span class="pn">Open</span></span></li>'.repeat(empties)}</ul>
+    ${btn}</article>`;
 }
 function surveyBanner() {
   const p = pendingSurveys()[0]; if (!p) return "";
@@ -220,12 +236,12 @@ function sotmBanner() {
   const w = S.settings.staffOfMonth; if (!w?.name) return "";
   const cur = monthKey(now()), prev = monthKey(new Date(now().getFullYear(), now().getMonth() - 1, 1));
   if (w.month !== cur && w.month !== prev) return "";
-  return `<div class="sotm"><span class="sotm-k">Staff of the Month · ${h(monthName(w.month))}</span><b>${h(w.name)}</b>${w.note ? `<span>${h(w.note)}</span>` : ""}</div>`;
+  return `<div class="sotm">${avatar(w.uid, w.name, "lg")}<div class="sotm-t"><span class="sotm-k">Staff of the Month · ${h(monthName(w.month))}</span><b>${h(pname(w.uid, w.name))}</b>${w.note ? `<span>${h(w.note)}</span>` : ""}</div></div>`;
 }
 function tradeLine(t) {
   const giving = !t.toSlot;
-  return giving ? `${h(short(t.fromName))} wants to give you <b>${h(t.fromLabel)}, ${h(niceDay(parseDate(t.fromDate)))}</b>`
-    : `${h(short(t.fromName))} wants to swap their <b>${h(t.fromLabel)}, ${h(niceDay(parseDate(t.fromDate)))}</b> for your <b>${h(t.toLabel)}, ${h(niceDay(parseDate(t.toDate)))}</b>`;
+  return giving ? `${avatar(t.fromUid, t.fromName, "xs")} ${h(pname(t.fromUid, t.fromName))} wants to give you <b>${h(t.fromLabel)}, ${h(niceDay(parseDate(t.fromDate)))}</b>`
+    : `${avatar(t.fromUid, t.fromName, "xs")} ${h(pname(t.fromUid, t.fromName))} wants to swap their <b>${h(t.fromLabel)}, ${h(niceDay(parseDate(t.fromDate)))}</b> for your <b>${h(t.toLabel)}, ${h(niceDay(parseDate(t.toDate)))}</b>`;
 }
 function tradeOffers() {
   const inc = S.trades.filter((t) => t.toUid === S.user.uid && t.status === "pending" && parseDate(t.fromDate) >= mondayOf(now()));
@@ -247,16 +263,25 @@ function bannerView() {
     <button class="ann-x" data-act="dismiss-banner" aria-label="Dismiss announcement">×</button></div></div>`;
 }
 function scheduleView() {
+  const f = S.schedFilter || "all";
+  const keep = (sh) => f === "all" ? true : f === "mine" ? mine(sh) : (sh.start > now() && !mine(sh) && count(sh) < sh.capacity && !closed(sh.date));
+  const days = weekDays(S.week).map((d) => {
+    const date = ymd(d), list = shiftsOn(d).filter(keep), today = date === ymd(now()), past = date < ymd(now());
+    if (f !== "all" && !list.length) return "";
+    if (past && !S.showPast) return "";
+    return `<section class="aday ${today ? "today" : ""} ${past ? "past" : ""}"><header class="adate"><span class="dow">${DAY[d.getDay()]}</span><span class="dnum">${d.getDate()}</span><span class="dmon">${MONL[d.getMonth()].slice(0, 3)}</span>${today ? '<span class="dtoday">Today</span>' : ""}</header>
+      <div class="ashifts">${closed(date) ? `<div class="closed">Closed · ${h(closedWhy(date))}</div>` : list.length ? list.map(shiftCard).join("") : `<div class="closed">No shifts</div>`}</div></section>`;
+  }).join("");
+  const filt = [["all", "All shifts"], ["open", "Open spots"], ["mine", "My shifts"]];
+  const pastN = S.week === 0 ? weekDays(0).filter((d) => ymd(d) < ymd(now())).length : 0;
+  const pastBtn = pastN ? `<button class="past-toggle" data-act="toggle-past">${S.showPast ? "Hide earlier days" : `Show earlier this week (${pastN} day${pastN === 1 ? "" : "s"})`}</button>` : "";
   return `<div class="wrap page">${tradeOffers()}${todayCard()}${surveyBanner()}${sotmBanner()}
     ${blockedByChecklist() ? `<div class="banner"><span><b>Finish onboarding to pick shifts.</b> ${signedCount()} of ${checklist().length} checklist items are signed off.</span><button class="btn sm" data-act="tab" data-v="resources">Open checklist</button></div>` : ""}
-    <div class="head-row"><h1>Schedule</h1>${nextChip()}</div>
+    <div class="head-row"><div><h1>Pick your shifts</h1><p class="muted head-sub">Up to ${S.settings.maxShiftsPerWeek} a week. You've picked <b>${myWeekCount(S.week)}</b> this week.</p></div>${nextChip()}</div>
     ${weekPicker()}
-    <div class="row gap sched-tools">${hasAvail() ? `<button class="btn ghost sm" data-act="auto-pick">Pick my usual shifts this week</button>` : `<button class="linkish inline" data-act="goto-avail">Set your usual availability</button> <span class="muted sm">to see which shifts fit you and pick them in one tap.</span>`}</div>
-    <div class="days">${weekDays(S.week).map((d) => {
-      const date = ymd(d), list = shiftsOn(d), today = date === ymd(now());
-      return `<section class="day ${today ? "today" : ""}"><header class="day-h"><span class="dow">${DAY[d.getDay()]}</span><span class="date">${fmtDay(d)}${today ? " · Today" : ""}</span></header>
-        ${closed(date) ? `<div class="closed">${h(closedWhy(date))}</div>` : list.length ? list.map(shiftCard).join("") : `<div class="closed">No shifts</div>`}</section>`;
-    }).join("")}</div></div>`;
+    <div class="sched-bar"><div class="seg" role="tablist" aria-label="Show">${filt.map(([k, l]) => `<button class="${f === k ? "on" : ""}" role="tab" aria-selected="${f === k}" data-act="sched-filter" data-v="${k}">${l}</button>`).join("")}</div>
+      ${hasAvail() ? `<button class="btn ghost sm" data-act="auto-pick">Pick my usual shifts</button>` : `<button class="linkish inline" data-act="goto-avail">Set your usual availability</button>`}</div>
+    ${pastBtn}<div class="agenda">${days || `<div class="empty-state"><p>${f === "mine" ? "You haven't picked any shifts this week yet." : "No open spots this week. Try next week, or join a waitlist."}</p><button class="btn sm" data-act="sched-filter" data-v="all">Show all shifts</button></div>`}</div></div>`;
 }
 
 // ------------------------------------------------------------ month calendar
@@ -321,7 +346,7 @@ function myView() {
     ${list.length ? `<ul class="mylist">${list.map((s) => `<li>
         <span class="cal"><b>${s.day.getDate()}</b>${MON[s.day.getMonth()]}</span>
         <span class="mi"><strong>${h(s.t.label)}${s.cover[S.user.uid] ? ' <em class="flag">Cover requested</em>' : ""}</strong><span>${DAY[s.day.getDay()]} · ${fmtTime(s.t.start)} – ${fmtTime(s.t.end)}</span>
-          <span class="with">${Object.entries(s.members).filter(([u]) => u !== S.user.uid).map(([, m]) => h(short(m.name))).join(", ") || "No one else yet"}</span></span>
+          <span class="with">${Object.entries(s.members).filter(([u]) => u !== S.user.uid).map(([u, m]) => person(u, m.name, "sm")).join("") || "No one else yet"}</span></span>
         <span class="row-acts"><button class="icon sm" data-act="ics-one" data-id="${s.id}" aria-label="Add this shift to your calendar" title="Add to calendar">+</button>${S.settings.tradesEnabled && s.start > now() && !closed(s.date) ? `<button class="btn ghost sm" data-act="trade" data-id="${s.id}">Trade</button>` : ""}${myRowAction(s)}</span></li>`).join("")}</ul>`
       : `<div class="empty-state"><h2>No shifts yet</h2><p>Head to the schedule and pick up a few.</p><button class="btn" data-act="tab" data-v="schedule">Open schedule</button></div>`}
     ${tradesSection()}
@@ -444,7 +469,7 @@ function coverageView() {
       : shiftsOn(d).map((s) => { const n = count(s), gap = s.capacity - n, past = s.end < now();
         return `<tr><td class="nw">${DAY[d.getDay()]} ${fmtDay(d)}</td><td class="nw">${h(s.t.label)}<br><span class="muted sm">${fmtTime(s.t.start)}</span></td>
           <td class="r nw">${n} / ${s.capacity}${gap > 0 && !past ? ` <span class="badge">${gap} open</span>` : ""}${checkChip(s)}${waitIds(s).length ? `<br><span class="muted sm">Waitlist: ${waitIds(s).map((u) => h(short(s.waitlist[u].name))).join(", ")}</span>` : ""}</td>
-          <td><div class="chips">${Object.entries(s.members).map(([uid, m]) => `<span class="chip ${s.cover[uid] ? "warn" : ""}">${h(m.name)}${s.cover[uid] ? " · needs cover" : ""}
+          <td><div class="chips">${Object.entries(s.members).map(([uid, m]) => `<span class="chip ${s.cover[uid] ? "warn" : ""}">${avatar(uid, m.name, "xs")}${h(m.name)}${s.cover[uid] ? " · needs cover" : ""}
             ${past ? `<select aria-label="Attendance for ${h(m.name)}" data-att="${s.id}" data-uid="${h(uid)}"><option value="">Mark</option>${[["present", "Present"], ["late", "Late"], ["absent", "No-show"]].map(([v, l]) => `<option value="${v}" ${s.attendance[uid] === v ? "selected" : ""}>${l}</option>`).join("")}</select>` : ""}
             <button aria-label="Remove ${h(m.name)}" data-act="remove" data-id="${s.id}" data-uid="${h(uid)}">×</button></span>`).join("") || '<span class="muted">Nobody yet</span>'}</div></td>
           <td class="r"><button class="btn ghost sm" data-act="admin-add" data-id="${s.id}">Add</button></td></tr>`;
@@ -602,7 +627,7 @@ function staffView() {
   const rows = users.slice().sort((a, b) => (get(a.uid).up - get(b.uid).up) || a.name.localeCompare(b.name));
   return `${sotmPanel()}<h2 class="sub-h">Everyone on staff</h2><p class="lede">Sorted by fewest upcoming shifts so you can see who still needs to pick. Mark attendance on the Coverage tab to fill in reliability.</p>
     <div class="scroll"><table class="tbl stack"><thead><tr><th>Name</th><th>Email</th><th>Usually available</th><th class="r">Upcoming</th><th class="r">Worked</th><th class="r">Late</th><th class="r">No-shows</th><th class="r">Drops</th></tr></thead><tbody>
-    ${rows.map((u) => { const r = get(u.uid); return `<tr><td>${h(u.name)}${isManager(u, S.settings) ? ' <span class="tag">Admin</span>' : ""}</td><td>${h(u.email)}</td><td class="sm">${h(availText(u))}</td>
+    ${rows.map((u) => { const r = get(u.uid); return `<tr><td><span class="person">${avatar(u.uid, u.name)}<span class="pn">${h(u.name)}${S.people?.get(u.uid)?.name && S.people.get(u.uid).name !== u.name ? `<br><span class="muted sm">"${h(S.people.get(u.uid).name)}"</span>` : ""}</span></span>${isManager(u, S.settings) ? ' <span class="tag">Admin</span>' : ""}</td><td>${h(u.email)}</td><td class="sm">${h(availText(u))}</td>
       <td class="r">${r.up}${r.up === 0 ? ' <span class="badge">None</span>' : ""}</td><td class="r">${r.worked}</td><td class="r">${r.late}</td><td class="r">${r.noshow ? `<span class="badge">${r.noshow}</span>` : 0}</td><td class="r">${r.drops}</td></tr>`; }).join("")}</tbody></table></div>`;
 }
 
@@ -619,10 +644,53 @@ function welcomeFlow() {
     document.body.appendChild(wrap); wireLogos(); wrap.querySelector("[data-w]").focus();
   });
 }
+// ---------- profile: display name + photo
+function squarePhoto(file, size = 192) {
+  return new Promise((res, rej) => {
+    const img = new Image(), url = URL.createObjectURL(file);
+    img.onload = () => { const side = Math.min(img.width, img.height), c = document.createElement("canvas"); c.width = c.height = size;
+      c.getContext("2d").drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, size, size);
+      URL.revokeObjectURL(url); res(c.toDataURL("image/jpeg", 0.82)); };
+    img.onerror = () => { URL.revokeObjectURL(url); rej(new Error("That file isn't a photo we can read.")); }; img.src = url;
+  });
+}
+function openProfile(first = false) {
+  return new Promise((done) => {
+    const cur = S.people?.get(S.user.uid) || {};
+    let photo = cur.photo || "";
+    const wrap = document.createElement("div"); wrap.className = "scrim";
+    wrap.innerHTML = `<form class="dialog prof-dlg" role="dialog" aria-modal="true" aria-labelledby="pf-t" novalidate>
+      <h2 id="pf-t">${first ? "Make your staff profile" : "Your profile"}</h2>
+      <p class="muted">${first ? "Your coworkers see this next to your name on every shift, so they know who they're working with." : "This is what coworkers see on the schedule."}</p>
+      <div class="prof-row"><div class="prof-pic" id="pf-pic"></div>
+        <div class="prof-actions"><label class="btn ghost sm">Choose a photo<input type="file" accept="image/*" id="pf-file" hidden></label>
+          <button type="button" class="linkish" id="pf-clear">Remove photo</button><span class="muted sm">A clear photo of your face works best. No group shots.</span></div></div>
+      <label class="field"><span>Display name</span><input name="name" maxlength="40" required value="${h(cur.name || S.user.name)}" placeholder="What coworkers call you"><small class="muted">Your real first name is best, like "Maya R." Managers still see your full school name.</small></label>
+      <p class="error" id="pf-err" hidden></p>
+      <div class="row end">${first ? `<button type="button" class="btn ghost" data-r="skip">Skip for now</button>` : `<button type="button" class="btn ghost" data-r="skip">Cancel</button>`}<button type="submit" class="btn">Save profile</button></div></form>`;
+    const f = wrap.querySelector("form"), pic = wrap.querySelector("#pf-pic"), err = wrap.querySelector("#pf-err");
+    const draw = () => { const n = f.name.value || S.user.name; pic.innerHTML = photo ? `<img class="av xl" src="${h(photo)}" alt="Your photo">` : `<span class="av xl" style="--av:${hueOf(S.user.uid)}">${h(initials(n))}</span>`; };
+    const close = (v) => { wrap.remove(); done(v); };
+    draw();
+    f.name.addEventListener("input", () => { if (!photo) draw(); });
+    wrap.querySelector("#pf-file").addEventListener("change", async (e) => { const file = e.target.files?.[0]; if (!file) return;
+      try { photo = await squarePhoto(file); err.hidden = true; draw(); } catch (x) { err.textContent = x.message; err.hidden = false; } });
+    wrap.querySelector("#pf-clear").addEventListener("click", () => { photo = ""; draw(); });
+    wrap.addEventListener("click", (e) => { if (e.target === wrap || e.target.closest('[data-r="skip"]')) close(false); });
+    f.addEventListener("submit", async (e) => { e.preventDefault(); const name = f.name.value.trim();
+      if (!name) { err.textContent = "Add a display name."; err.hidden = false; return; }
+      try { await S.store.saveMyProfile(S.user, { name, photo }); toast("Profile saved.", "success"); close(true); render(); }
+      catch (x) { console.error(x); err.textContent = "Couldn't save. Try a smaller photo or check your connection."; err.hidden = false; } });
+    document.body.appendChild(wrap); f.name.focus();
+  });
+}
 async function firstRun() {
+  for (let i = 0; i < 20 && !S.people; i++) await new Promise((r) => setTimeout(r, 150));
   const p = await S.profileReady; if (p) S.profile = { ...p, ...S.profile };
+  if ((S.profile.welcomeDone || isMgr()) && !S.people?.get(S.user.uid) && !S.profNudged) { S.profNudged = true; await openProfile(true); }
   if (S.profile.welcomeDone || isMgr()) { if (!S.profile.tourDone && !tourSeen()) startTour(); else if (obStatus(S.profile, S.signoffs) === "none" && S.profile.staffType === "new" && !S.obNudged) { S.obNudged = true; openChecklistModal(); } return; }
   const kind = await welcomeFlow();
+  if (!S.people?.get(S.user.uid)) await openProfile(true);
   const patch = { welcomeDone: true, staffType: kind };
   if (kind === "existing") patch.onboarding = { status: "existing", at: Date.now(), mailed: false };
   Object.assign(S.profile, patch);
@@ -921,12 +989,13 @@ function startTour(after) {
   S.tab = "schedule"; S.survey = null; S.res = null; render();
   const steps = [
     { title: "Welcome to the N42° staff portal", body: "Here's a quick tour of where everything is. It takes 30 seconds." },
+    { sel: ".who-me", title: "Your profile", body: "Tap your picture to change your photo or display name. Coworkers see it on every shift." },
     { sel: ".weeks", title: "Pick a week", body: "Switch between this week and up to " + S.settings.windowWeeks + " weeks ahead. Red numbers are open spots." },
     { sel: [".shift:has([data-act=claim])", ".shift:has([data-act=take])", ".shift"], title: "Grab a shift", body: "Tap <b>Pick up</b> to claim a spot. You'll get a confirmation email, plus reminders 48 and 24 hours before." },
     { sel: ".next-chip", title: "Your next shift", body: "Your next shift always shows up here." },
     { sel: '.tabs [data-v="calendar"]', title: "Calendar", body: "See your whole month, including days the café is closed." },
     { sel: '.tabs [data-v="my"]', title: "My shifts", body: "Trade with a coworker, set your usual availability, add shifts to Google or Apple Calendar, and drop a shift (72+ hours ahead, with an email or text to a manager)." },
-    { sel: ".sched-tools", title: "Your usual shifts", body: "Set your availability once, then pick every matching open shift in one tap. Full shifts have a waitlist." },
+    { sel: ".sched-bar", title: "Filter and auto-pick", body: "Show only open spots or just your shifts. Set your availability once, then pick every matching shift in one tap." },
     { sel: '.tabs [data-v="resources"]', title: "Resources", body: "Your new-hire checklist and onboarding guides, like setting up UKG for clocking in." },
     ...(isMgr() ? [{ sel: '.tabs [data-v="manager"]', title: "Admin tools", body: "Coverage, add or remove anyone, attendance, feedback, Staff of the Month, onboarding sign-offs, shift times and settings." }] : []),
     { sel: "[data-act=tour]", title: "Replay anytime", body: "Tap <b>Help</b> to see this tour again." },
@@ -986,6 +1055,9 @@ async function act(a, el) {
       case "signin": S.authError = ""; await S.store.signIn(el.dataset.v); break;
       case "signout": disconnectGoogle(); await S.store.signOut(); break;
       case "tour": startTour(); break;
+      case "sched-filter": S.schedFilter = el.dataset.v; render(); break;
+      case "toggle-past": S.showPast = !S.showPast; render(); break;
+      case "profile": await openProfile(false); break;
       case "bx-mode": case "bx-preview": case "bx-edit": case "bx-print": case "bx-delphoto": await binder.act(a, el); break;
       case "dismiss-banner": try { localStorage.setItem(bannerKey(S.settings.banner), "1"); } catch {} S.bannerHidden = true; render(); break;
       case "ob-later": render(); break;
@@ -1301,6 +1373,7 @@ addEventListener("unhandledrejection", (e) => { if (!S.authSeen) bootFail(e.reas
     S.user = user; S.authError = err || ""; S.users = null; S.drops = null; S.surveys = null; S.allSignoffs = null; S.tradesAll = null; S.tab = "schedule"; S.week = 0; S.survey = null; S.mySurveys = new Set();
     if (user && !S.settingsUnsub) {
       S.settings = null;
+      S.peopleUnsub = S.store.watchProfiles((m) => { S.people = m; if (S.settings && !S.draft && !busyForm()) render(); });
       S.settingsUnsub = S.store.watchSettings((s) => {
         S.settings = s;
         if (s._missing && isMgr()) S.store.saveSettings(s).catch(console.error); /* first admin sign-in creates the settings doc */
@@ -1314,7 +1387,7 @@ addEventListener("unhandledrejection", (e) => { if (!S.authSeen) bootFail(e.reas
       S.profileReady = S.store.getProfile(user.uid).catch(() => ({}));
       Promise.all([S.profileReady, new Promise((r) => setTimeout(r, 700))]).then(() => { if (S.user && S.settings && !S.survey) firstRun(); });
     }
-    if (!user) { S.tradesUnsub?.(); S.tradesUnsub = null; S.trades = []; S.profile = {}; S.signoffs = {}; S.settingsUnsub?.(); S.settingsUnsub = null; S.unsub?.(); S.unsub = null; S.rangeKey = ""; }
+    if (!user) { S.tradesUnsub?.(); S.tradesUnsub = null; S.trades = []; S.profile = {}; S.signoffs = {}; S.settingsUnsub?.(); S.settingsUnsub = null; S.peopleUnsub?.(); S.peopleUnsub = null; S.people = new Map(); S.unsub?.(); S.unsub = null; S.rangeKey = ""; }
     render();
   });
   setInterval(() => { if (S.user && S.settings && !S.draft && !busyForm() && ["schedule", "my", "calendar"].includes(S.tab)) render(); }, 60000);

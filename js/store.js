@@ -227,6 +227,9 @@ async function firebaseStore() {
       return snap.docs.map((d) => d.data()).sort((a, b) => a.date.localeCompare(b.date));
     },
     async saveSales(date, part, data, user) { await setDoc(doc(db, "sales", date), { date, [part]: data, updatedBy: user.name, updatedAt: Date.now() }, { merge: true }); },
+    // Public staff profiles: display name + small photo, readable by every signed-in staff member
+    watchProfiles(cb) { return onSnapshot(collection(db, "profiles"), (snap) => { const m = new Map(); snap.forEach((d) => m.set(d.id, d.data())); cb(m); }, (e) => { console.warn(e); cb(new Map()); }); },
+    async saveMyProfile(user, p) { await setDoc(doc(db, "profiles", user.uid), { name: p.name, photo: p.photo || "", updatedAt: Date.now() }); },
     // SBE binder: one doc per mode (recert/full), photos stored separately to stay under Firestore's 1 MB limit
     async getBinder(mode) { const d = await getDoc(doc(db, "binder", mode)); return d.exists() ? d.data() : {}; },
     async saveBinder(mode, patch, user) { await setDoc(doc(db, "binder", mode), { ...patch, updatedBy: user.name, updatedAt: Date.now() }, { merge: true }); },
@@ -344,6 +347,8 @@ function demoStore() {
     async updateStock(id, status, by) { const all = read("stock", SAMPLE_STOCK()); const k = all.find((x) => x.id === id); if (k) { k.status = status; k[status + "At"] = Date.now(); k[status + "By"] = by.name; } write("stock", all); },
     async listSales(from, to) { const all = { ...demoSales(), ...read("sales", {}) }; return Object.values(all).filter((x) => x.date >= from && x.date <= to).sort((a, b) => a.date.localeCompare(b.date)); },
     async saveSales(date, part, data, user) { const all = read("sales", {}); all[date] = { ...(demoSales()[date] || {}), ...(all[date] || {}), date, [part]: data, updatedBy: user.name }; write("sales", all); },
+    watchProfiles(cb) { const fn = () => cb(new Map(Object.entries(read("pubprofiles", {})))); subs.profiles = fn; fn(); return () => { subs.profiles = null; }; },
+    async saveMyProfile(user, p) { const all = read("pubprofiles", {}); all[user.uid] = { name: p.name, photo: p.photo || "", updatedAt: Date.now() }; write("pubprofiles", all); subs.profiles?.(); },
     async getBinder(mode) { return read("binder." + mode, {}); },
     async saveBinder(mode, patch) { const b = read("binder." + mode, {}); for (const [g, v] of Object.entries(patch)) b[g] = { ...(b[g] || {}), ...v }; write("binder." + mode, b); },
     async listBinderPhotos(mode) { return read("binderphotos", []).filter((p) => p.mode === mode); },

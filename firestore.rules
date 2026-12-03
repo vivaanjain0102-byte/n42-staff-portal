@@ -173,6 +173,15 @@ service cloud.firestore {
       allow read, write: if isAdmin();
     }
 
+    // Public staff profiles (display name + photo): every staff member can see them, you edit only yours
+    match /profiles/{uid} {
+      allow read: if schoolUser();
+      allow write: if isAdmin() || (schoolUser() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['name', 'photo', 'updatedAt'])
+        && request.resource.data.name is string && request.resource.data.name.size() >= 1 && request.resource.data.name.size() <= 40
+        && request.resource.data.photo is string && request.resource.data.photo.size() <= 90000);
+    }
+
     // SBE certification binder and its photos: managers only
     match /binder/{mode} { allow read, write: if isAdmin(); }
     match /binderphotos/{id} { allow read, write: if isAdmin(); }

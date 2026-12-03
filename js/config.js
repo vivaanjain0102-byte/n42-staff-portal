@@ -82,9 +82,8 @@ export const DEFAULT_SETTINGS = {
     { id: "ukg", label: "Set up the UKG app and clock in once" },
     { id: "rules", label: "Read the shift rules (Resources)" },
     { id: "calendar", label: "Add shifts to your calendar" },
-    { id: "pos", label: "Register training with a manager" },
-    { id: "drinks", label: "Make the core drinks with a trainer" },
-    { id: "shadow", label: "Shadow one full shift" }
+    { id: "sops", label: "Review the official N42° Café & Shop SOPs (Resources)" },
+    { id: "drinks", label: "Make the core drinks with a trainer" }
   ],
   requireChecklist: false,  // true = staff can't pick shifts until onboarding is approved
   // Opening / closing checklists the crew taps through during a shift.
