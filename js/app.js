@@ -235,8 +235,8 @@ function shiftCard(s) {
     : `<span class="state">${h(st.label)}</span>`;
   return `<article class="shift s-${st.key} ${am ? "t-am" : "t-pm"} ${usual ? "fits" : ""}">
     <div class="shift-h"><span class="sico" aria-hidden="true">${am ? ICON_SUN : ICON_SET}</span>
-      <div class="sh-t"><h3>${h(s.t.label)}${usual ? '<span class="usual">Fits your schedule</span>' : ""}</h3><span class="time">${fmtTime(s.t.start)} – ${fmtTime(s.t.end)}${rate() ? ` · <b class="pay">${usd(payOf(s))}</b>` : ""}</span></div>
-      <span class="spill ${pill[0]}">${pill[1]}</span></div>
+      <div class="sh-t"><h3>${h(s.t.label)}${usual ? '<span class="usual">Fits your schedule</span>' : ""}</h3><span class="time">${fmtTime(s.t.start)} – ${fmtTime(s.t.end)}${rate() ? ` · <b class="pay">${usd(payOf(s))}</b>` : ""}</span>
+      <span class="spill ${pill[0]}">${pill[1]}</span></div></div>
     <ul class="crew" aria-label="Who's working">${members.map(([uid, m]) => `<li class="${uid === S.user.uid ? "me" : ""} ${s.cover[uid] ? "cov" : ""}">${person(uid, m.name)}${s.cover[uid] ? "<em>needs cover</em>" : ""}</li>`).join("")}${'<li class="empty"><span class="person"><span class="av ghost" aria-hidden="true">+</span><span class="pn">Open</span></span></li>'.repeat(empties)}</ul>
     ${btn}</article>`;
 }

@@ -823,3 +823,11 @@ input:focus, select:focus, textarea:focus { box-shadow: 0 0 0 3px var(--ab-red-t
 .guide-hero .res-go { color: #fff; margin-top: 6px; }
 .guide-link { display: block; text-align: center; margin: 14px 0 0; font: 700 14px/1.3 var(--font-display); color: var(--ab-red); }
 .foot a { color: inherit; }
+/* fixes: status pill sits under the time instead of beside the title; next-shift chip gets room */
+.shift-h { grid-template-columns: auto minmax(0, 1fr); align-items: start; }
+.sh-t { gap: 6px; }
+.sh-t .spill { justify-self: start; margin-top: 2px; }
+.next-chip { padding: 12px 18px; min-width: 200px; text-align: left; gap: 4px; }
+.next-chip span { font: 700 12px/1.2 var(--font-display) !important; letter-spacing: 0 !important; text-transform: none !important; }
+.next-chip b { white-space: nowrap; }
+@media (max-width: 720px) { .next-chip { width: 100%; } .next-chip b { white-space: normal; } }
