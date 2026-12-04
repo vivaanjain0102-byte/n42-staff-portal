@@ -26,6 +26,9 @@ const FROM_NAME = 'N42° Café & Shop';
 // school Outlook (@absstudents.abs.misd.net). Every email is redirected there.
 const MAIL_DOMAIN_MAP = { 'students.abs.misd.net': 'absstudents.abs.misd.net' };
 const TZ = 'America/Detroit';
+// Christmas card: one email to every portal account on Christmas morning. Stays off until approved = true.
+const XMAS_CARD = { approved: false, date: '2026-12-25', fromHour: 9, flag: 'xmas2026',
+  signoff: 'Vivaan Jain and Mr. Yono' };
 const REMINDERS_MIN = [4320, 2880, 1440, 720]; // calendar-file alarms: 3d, 2d, 1d, 12h
 
 // SQUARE (optional): in Apps Script > Project Settings > Script properties, add
@@ -152,6 +155,8 @@ function tick() {
           '</p><p>Review it under Manager → Onboarding. Approve it, or send it back with a note if anything is missing.</p>', 'Review onboarding', portal) });
       patch_('users/' + u._id, { 'onboarding.mailed': true });
     });
+
+    christmasCards_(portal);
 
     patch_('config/robot', { lastRun: new Date().toISOString(), quotaLeft: MailApp.getRemainingDailyQuota() });
   } finally { lock.releaseLock(); }
@@ -314,7 +319,8 @@ function getDoc_(path) { const d = req_('get', base_() + '/' + path); return d ?
 function query_(coll, filters) {
   const ff = filters.map(function (f) { return { fieldFilter: { field: { fieldPath: f[0] }, op: f[1], value: enc_(f[2]) } }; });
   const where = ff.length === 1 ? ff[0] : { compositeFilter: { op: 'AND', filters: ff } };
-  const res = req_('post', base_() + ':runQuery', { structuredQuery: { from: [{ collectionId: coll }], where: where, limit: 2000 } }) || [];
+  const sq = { from: [{ collectionId: coll }], limit: 2000 }; if (ff.length) sq.where = where;
+  const res = req_('post', base_() + ':runQuery', { structuredQuery: sq }) || [];
   return res.filter(function (r) { return r.document; }).map(function (r) { return docObj_(r.document); });
 }
 function patch_(path, obj) {
@@ -326,4 +332,44 @@ function patch_(path, obj) {
     f[parts[parts.length - 1]] = enc_(obj[k]);
   });
   req_('patch', base_() + '/' + path + '?' + mask, { fields: fields });
+}
+
+
+// ------------------------------------------------------------------ Christmas card
+// Runs inside tick(). On XMAS_CARD.date after fromHour it emails each account once (marked on users/{uid}),
+// picking up where it left off on the next run if the daily email quota runs low.
+function christmasCards_(portal) {
+  if (!XMAS_CARD.approved) return;
+  const now = new Date();
+  if (ymd_(now) !== XMAS_CARD.date || Number(Utilities.formatDate(now, TZ, 'H')) < XMAS_CARD.fromHour) return;
+  query_('users', []).forEach(function (u) {
+    if (!u.email || u[XMAS_CARD.flag] || !quotaOk_()) return;
+    send_({ to: u.email, subject: 'Merry Christmas from N42° Café & Shop', html: xmasHtml_(first_(u.name) || 'there', portal) });
+    const o = {}; o[XMAS_CARD.flag] = true; patch_('users/' + u._id, o);
+  });
+}
+function previewChristmasCard() { // emails the card to you only, to see it in your inbox
+  const me = Session.getEffectiveUser().getEmail();
+  MailApp.sendEmail({ to: me, subject: '[Preview] Merry Christmas from N42° Café & Shop', htmlBody: xmasHtml_('Vivaan', PORTAL_URL), name: FROM_NAME });
+}
+function xmasHtml_(name, portal) {
+  const dots = ['#cc0000', '#ffffff', '#e0a526', '#2f6fd6'];
+  let lights = ''; for (let i = 0; i < 18; i++) lights += '<span style="display:inline-block;width:10px;height:10px;border-radius:50%;margin:0 6px;background:' + dots[i % 4] + '"></span>';
+  return '<div style="background:#f4efe6;padding:24px 12px;font-family:Arial,Helvetica,sans-serif">' +
+    '<div style="max-width:560px;margin:0 auto;background:#fff;border-radius:18px;overflow:hidden;box-shadow:0 2px 10px rgba(0,0,0,.08)">' +
+      '<div style="background:#cc0000;padding:30px 24px 22px;text-align:center;color:#fff">' +
+        '<img src="' + PORTAL_URL + 'assets/n42-cafe-white.png" width="84" height="84" alt="N42° Café &amp; Shop" style="border:0;display:block;margin:0 auto 14px">' +
+        '<div style="font-size:12px;letter-spacing:.24em;text-transform:uppercase;opacity:.85">Happy holidays from N42°</div>' +
+        '<div style="font-family:Georgia,\'Times New Roman\',serif;font-size:34px;line-height:1.15;margin-top:8px">Merry Christmas,<br>' + esc_(name) + '!</div>' +
+      '</div>' +
+      '<div style="background:#1f7a4d;padding:9px 0;text-align:center;line-height:10px">' + lights + '</div>' +
+      '<div style="padding:28px 30px 8px;color:#3d3d3d;font-size:16px;line-height:1.6">' +
+        '<p style="margin:0 0 14px">Whether you\'ve worked a dozen shifts or you\'re just getting started, thank you for being part of the N42° team this semester. Every early morning, every after-school rush and every drink you made helped turn our school store into a place students actually look forward to.</p>' +
+        '<p style="margin:0 0 14px">Enjoy the break, get some rest, and spend time with the people you love. We\'ll see you back behind the counter on <b>Monday, January 4</b>.</p>' +
+        '<p style="margin:22px 0 0">Happy holidays,<br><b style="color:#000">' + esc_(XMAS_CARD.signoff) + '</b></p>' +
+      '</div>' +
+      '<div style="padding:22px 30px 30px"><a href="' + portal + '" style="display:inline-block;background:#cc0000;color:#fff;padding:12px 22px;border-radius:999px;text-decoration:none;font-weight:bold;font-size:14px">Open the staff portal</a></div>' +
+    '</div>' +
+    '<p style="text-align:center;font-size:11px;color:#8a8a8a;letter-spacing:.12em;text-transform:uppercase;margin:16px 0 0">N42° Café &amp; Shop · Operated by Anchor Bay DECA</p>' +
+  '</div>';
 }

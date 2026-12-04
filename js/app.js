@@ -717,6 +717,7 @@ const markSeen = (k, patch) => { try { localStorage.setItem(seenKey(k), "1"); } 
   if (patch) { Object.assign(S.profile, patch); S.store.saveProfile(S.user, patch).catch(() => {}); } };
 async function firstRun() {
   if (S.firstRunDone) return; S.firstRunDone = true;
+  await christmasCard();
   for (let i = 0; i < 20 && !S.people; i++) await new Promise((r) => setTimeout(r, 150));
   const [p, so] = await Promise.all([S.profileReady, S.signoffsReady]);
   if (p === null || so === null) return; // couldn't load: never guess, or we'd repeat the welcome flow
@@ -739,6 +740,28 @@ async function firstRun() {
   if (!toured) { markSeen("tour", { tourDone: true }); startTour(); return; }
   // Gentle checklist reminder: new hires who haven't submitted yet, once per device
   if (!settled && status === "none" && S.profile.staffType === "new" && !seenHere("checklist")) { markSeen("checklist"); openChecklistModal(); }
+}
+// Christmas card: pops up once per person per device on Dec 25-26 (preview any time with ?xmas in the link)
+function christmasCard() {
+  const d = new Date(), key = `n42.xmas${d.getFullYear()}.${S.user.uid}`;
+  const preview = new URLSearchParams(location.search).has("xmas");
+  if (!preview && (S.settings?.festiveOff || d.getMonth() !== 11 || ![25, 26].includes(d.getDate()))) return;
+  try { if (!preview && localStorage.getItem(key)) return; localStorage.setItem(key, "1"); } catch {}
+  const name = pname(S.user.uid, S.user.name).split(" ")[0];
+  return new Promise((done) => {
+    const wrap = document.createElement("div"); wrap.className = "scrim";
+    wrap.innerHTML = `<div class="dialog xmas-card" role="dialog" aria-modal="true" aria-labelledby="xm-t">
+      <div class="xm-top"><img src="assets/n42-cafe-white.png" alt="" width="76" height="76"><span class="xm-k">Happy holidays from N42°</span>
+        <h2 id="xm-t">Merry Christmas,<br>${h(name)}!</h2></div>
+      <div class="xm-lights" aria-hidden="true">${"<i></i>".repeat(14)}</div>
+      <div class="xm-body"><p>Whether you've worked a dozen shifts or you're just getting started, thank you for being part of the N42° team this semester. Every early morning, every after-school rush and every drink you made helped turn our school store into a place students actually look forward to.</p>
+        <p>Enjoy the break, get some rest, and spend time with the people you love. We'll see you back behind the counter on <b>Monday, January 4</b>.</p>
+        <p class="xm-sign">Happy holidays,<br><b>Vivaan Jain and Mr. Yono</b></p>
+        <button class="btn block" data-x="close">Thanks, happy holidays!</button></div></div>`;
+    const close = () => { wrap.remove(); done(); };
+    wrap.addEventListener("click", (e) => { if (e.target === wrap || e.target.closest("[data-x]")) close(); });
+    document.body.appendChild(wrap); wrap.querySelector("[data-x]").focus();
+  });
 }
 function openChecklistModal() {
   const items = checklist(); if (!items.length) return;
