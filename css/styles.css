@@ -855,6 +855,12 @@ input:focus, select:focus, textarea:focus { box-shadow: 0 0 0 3px var(--ab-red-t
 .festive .wk.on { background: linear-gradient(135deg, var(--ab-red), #a30000); }
 .festive .sotm { background: linear-gradient(120deg, #fff 0%, #fff 55%, #e8f3ec 100%); }
 .festive .guide-hero { background: linear-gradient(135deg, var(--ab-red) 0%, #a30000 70%, var(--pine) 140%); }
+/* green hints: your shifts, open spots, active tab */
+.festive .shift.s-mine::after, .festive .shift.s-locked::after { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 6px; background: var(--pine); }
+.festive .shift.s-mine, .festive .shift.s-locked { padding-left: 24px; }
+.festive .crew li.empty { background: #eef6f1; border-color: #9cc9ae; color: var(--pine); }
+.festive .crew li.empty .av.ghost { color: var(--pine); border-color: #9cc9ae; }
+.festive .tabs .tab.on { background: #e6f2eb; color: var(--pine); }
 @media (prefers-reduced-motion: reduce) { .festive .top::after { animation: none; } }
 @media print { #snow, .festive .top::after { display: none; } }
 /* email sign-in link */
