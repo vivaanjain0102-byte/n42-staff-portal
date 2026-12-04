@@ -27,7 +27,7 @@ const FROM_NAME = 'N42° Café & Shop';
 const MAIL_DOMAIN_MAP = { 'students.abs.misd.net': 'absstudents.abs.misd.net' };
 const TZ = 'America/Detroit';
 // Christmas card: one email to every portal account on Christmas morning. Stays off until approved = true.
-const XMAS_CARD = { approved: false, date: '2026-12-25', fromHour: 9, flag: 'xmas2026',
+const XMAS_CARD = { approved: true, date: '2026-12-25', catchUp: '2026-12-26', fromHour: 9, flag: 'xmas2026',
   signoff: 'Vivaan Jain and Mr. Yono' };
 const REMINDERS_MIN = [4320, 2880, 1440, 720]; // calendar-file alarms: 3d, 2d, 1d, 12h
 
@@ -341,7 +341,8 @@ function patch_(path, obj) {
 function christmasCards_(portal) {
   if (!XMAS_CARD.approved) return;
   const now = new Date();
-  if (ymd_(now) !== XMAS_CARD.date || Number(Utilities.formatDate(now, TZ, 'H')) < XMAS_CARD.fromHour) return;
+  const today = ymd_(now);
+  if (today === XMAS_CARD.catchUp) { /* finish anyone the quota missed */ } else if (today !== XMAS_CARD.date || Number(Utilities.formatDate(now, TZ, 'H')) < XMAS_CARD.fromHour) return;
   query_('users', []).forEach(function (u) {
     if (!u.email || u[XMAS_CARD.flag] || !quotaOk_()) return;
     send_({ to: u.email, subject: 'Merry Christmas from N42° Café & Shop', html: xmasHtml_(first_(u.name) || 'there', portal) });
