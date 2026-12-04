@@ -1,4 +1,4 @@
-import { createStore, isManager, ymd, mondayOf } from "./store.js";
+import { createStore, isManager, ymd, mondayOf, staySignedIn, setStaySignedIn } from "./store.js";
 import { ALLOWED_DOMAINS, SIGN_IN_PROVIDERS, HIRING, GOOGLE_SIGNIN_CLIENT_ID } from "./config.js";
 import { buildICS, googleAvailable, googleConnected, googleWanted, connectGoogle, disconnectGoogle, syncGoogle } from "./calendar.js";
 import { runTour } from "./tour.js";
@@ -196,7 +196,8 @@ function signInView() {
             ${S.store?.sendEmailLink ? (S.linkSent ? `<p class="linksent">Check <b>${h(S.linkSent)}</b> for a sign-in link from N42° Café &amp; Shop, then tap it on this device. Not there? Check Junk.</p>`
               : `<details class="maillink"><summary>Staff or teacher without a Google account? Get a sign-in link by email</summary>
                 <form id="link-form" class="row gap" novalidate><input type="email" name="email" required placeholder="you@abs.misd.net" autocomplete="email" aria-label="School email"><button class="btn sm" type="submit">Email me a link</button></form></details>`) : ""}`
-            : SIGN_IN_PROVIDERS.map((p) => `<button class="btn block ${p === SIGN_IN_PROVIDERS[0] ? "" : "ghost"}" data-act="signin" data-v="${p}">${p === "microsoft" ? MS_ICON + "Sign in with school Microsoft" : G_ICON + "Sign in with school Google"}</button>`).join("")}</div>`}
+            : SIGN_IN_PROVIDERS.map((p) => `<button class="btn block ${p === SIGN_IN_PROVIDERS[0] ? "" : "ghost"}" data-act="signin" data-v="${p}">${p === "microsoft" ? MS_ICON + "Sign in with school Microsoft" : G_ICON + "Sign in with school Google"}</button>`).join("")}
+          <label class="check stay"><input type="checkbox" id="stay-in" ${staySignedIn() ? "checked" : ""}><span><b>Stay signed in</b> on this device<small>Uncheck on a shared computer, like the store register or a library computer.</small></span></label></div>`}
       ${S.authError || window.__n42LinkError ? `<p class="error" role="alert">${h(S.authError || window.__n42LinkError)}</p>` : ""}
       <a class="guide-link" href="guide/" target="_blank" rel="noopener">New to N42°? Read the staff guidebook first ↗</a>
       <div class="note"><strong>How it works</strong><ol>
@@ -1369,6 +1370,7 @@ document.addEventListener("click", (e) => {
 document.addEventListener("keydown", (e) => { if ((e.key === "Enter" || e.key === " ") && e.target.matches?.('[role="button"][data-act]')) { e.preventDefault(); act(e.target.dataset.act, e.target); } });
 document.addEventListener("change", async (e) => {
   const el = e.target;
+  if (el.id === "stay-in") { setStaySignedIn(el.checked); return; }
   if (el.dataset.scheck) {
     const s = findShift(el.dataset.slot); if (!s) return;
     try { await S.store.setShiftCheck(s, el.dataset.kind, el.dataset.scheck, el.checked, S.user); S.logsKey = ""; render(); } catch { toast("Couldn't save. Try again."); }

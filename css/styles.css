@@ -865,3 +865,8 @@ input:focus, select:focus, textarea:focus { box-shadow: 0 0 0 3px var(--ab-red-t
 .maillink input { flex: 1; min-width: 0; }
 .linksent { font-size: 14px; background: #e6f4ea; color: var(--text-heading); padding: 12px 14px; border-radius: var(--r-sm); margin: 6px 0 0; }
 .hire p { margin: 0; }
+
+/* Stay signed in */
+.check.stay{margin-top:.75rem;align-items:flex-start;gap:.6rem;font-size:.95rem}
+.check.stay input{margin-top:.2rem;width:1.1rem;height:1.1rem;accent-color:var(--red,#c8102e)}
+.check.stay small{display:block;color:var(--muted,#6b6b6b);font-size:.8rem;margin-top:.15rem;font-weight:400}
