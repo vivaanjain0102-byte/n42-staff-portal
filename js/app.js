@@ -192,16 +192,19 @@ function signInView() {
           <label class="check"><input type="checkbox" name="manager"><span>Sign in as an admin (demo only)</span></label>
           <button class="btn block" type="submit">Sign in</button></form>`
         : `<p class="muted">Use your @students.abs.misd.net Google account.</p><div class="stack-form">
-          ${GIS_READY() ? `<div id="gsi-btn" class="gsi-btn"></div><button class="linkish" data-act="signin" data-v="google">Button not showing? Sign in another way</button>`
+          ${GIS_READY() ? `<div id="gsi-btn" class="gsi-btn"></div><button class="linkish" data-act="signin" data-v="google">Button not showing? Sign in another way</button>
+            ${S.store?.sendEmailLink ? (S.linkSent ? `<p class="linksent">Check <b>${h(S.linkSent)}</b> for a sign-in link from N42° Café &amp; Shop, then tap it on this device. Not there? Check Junk.</p>`
+              : `<details class="maillink"><summary>Staff or teacher without a Google account? Get a sign-in link by email</summary>
+                <form id="link-form" class="row gap" novalidate><input type="email" name="email" required placeholder="you@abs.misd.net" autocomplete="email" aria-label="School email"><button class="btn sm" type="submit">Email me a link</button></form></details>`) : ""}`
             : SIGN_IN_PROVIDERS.map((p) => `<button class="btn block ${p === SIGN_IN_PROVIDERS[0] ? "" : "ghost"}" data-act="signin" data-v="${p}">${p === "microsoft" ? MS_ICON + "Sign in with school Microsoft" : G_ICON + "Sign in with school Google"}</button>`).join("")}</div>`}
-      ${S.authError ? `<p class="error" role="alert">${h(S.authError)}</p>` : ""}
+      ${S.authError || window.__n42LinkError ? `<p class="error" role="alert">${h(S.authError || window.__n42LinkError)}</p>` : ""}
       <a class="guide-link" href="guide/" target="_blank" rel="noopener">New to N42°? Read the staff guidebook first ↗</a>
       <div class="note"><strong>How it works</strong><ol>
         <li>Pick shifts that fit your schedule, up to ${st.maxShiftsPerWeek || 10} a week between before- and after-school shifts.</li>
         <li>You'll get an email for every shift you pick, plus reminders 48 and 24 hours before.</li>
         <li>Need to drop? You must do it at least ${st.dropCutoffHours || 72} hours ahead <b>and</b> email or text a manager through the portal. Both are required.</li>
         <li>New to staff? You'll get a short checklist to finish and submit for approval.</li></ol></div>
-      ${new Date() <= new Date(HIRING.closes + "T23:59:59") ? `<div class="hire"><b>Not on staff yet?</b> Apply on SchoolSpring for <i>${h(HIRING.title)}</i>, Job ID ${h(HIRING.jobId)}. ${h(HIRING.who)} Applications close ${h(new Date(HIRING.closes + "T12:00").toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }))}.
+      ${new Date() <= new Date(HIRING.closes + "T23:59:59") ? `<div class="hire"><p><b>Not on staff yet?</b> Apply on SchoolSpring for <i>${h(HIRING.title)}</i>, Job ID ${h(HIRING.jobId)}. ${h(HIRING.who)} Applications close ${h(new Date(HIRING.closes + "T12:00").toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }))}.</p>
         <a class="btn ghost sm" href="${h(HIRING.url)}" target="_blank" rel="noopener">Open SchoolSpring</a></div>` : ""}
     </div></section></main>${footer()}`;
 }
@@ -290,7 +293,7 @@ function scheduleView() {
   return `<div class="wrap page">${tradeOffers()}${todayCard()}${surveyBanner()}${sotmBanner()}
     ${blockedByChecklist() ? (["submitted", "existing"].includes(obStatus(S.profile, S.signoffs)) ? `<div class="banner pending"><span><b>You're waiting on approval.</b> Mr. Yono or Vivaan will approve you soon, and you'll be able to pick shifts right after. You can look around in the meantime.</span></div>`
       : `<div class="banner"><span><b>Finish onboarding to pick shifts.</b> Complete your new-hire checklist and submit it. Mr. Yono or Vivaan approves it, then you can pick shifts.</span><button class="btn sm" data-act="tab" data-v="resources">Open checklist</button></div>`) : ""}
-    <div class="head-row"><div><h1>Pick your shifts</h1><p class="muted head-sub">Up to ${S.settings.maxShiftsPerWeek} a week. You've picked <b>${myWeekCount(S.week)}</b> this week.</p></div>${nextChip()}</div>
+    <div class="head-row"><div>${breakNote()}<h1>Pick your shifts</h1><p class="muted head-sub">Up to ${S.settings.maxShiftsPerWeek} a week. You've picked <b>${myWeekCount(S.week)}</b> this week.</p></div>${nextChip()}</div>
     ${weekPicker()}
     <div class="sched-bar"><div class="seg" role="tablist" aria-label="Show">${filt.map(([k, l]) => `<button class="${f === k ? "on" : ""}" role="tab" aria-selected="${f === k}" data-act="sched-filter" data-v="${k}">${l}</button>`).join("")}</div>
       ${hasAvail() ? `<button class="btn ghost sm" data-act="auto-pick">Pick my usual shifts</button>` : `<button class="linkish inline" data-act="goto-avail">Set your usual availability</button>`}</div>
@@ -552,6 +555,7 @@ function settingsView() {
     <h2 class="sub-h wide">New-hire checklist</h2>
     <label class="field wide"><span>Checklist items (one per line)</span><textarea name="checklist" rows="7">${h((d.checklist || []).map((i) => i.label).join("\n"))}</textarea><small>Renaming an item keeps its sign-offs only if the wording stays the same.</small></label>
     <label class="check wide"><input type="checkbox" name="requireChecklist" ${d.requireChecklist ? "checked" : ""}><span>Staff can't pick shifts until a manager approves them (admins are exempt)</span></label>
+    <label class="check"><input type="checkbox" name="festiveOn" ${!d.festiveOff ? "checked" : ""}><span>Holiday theme in December (snow and lights)</span></label>
     <h2 class="sub-h wide">Opening and closing checklists</h2>
     <label class="field"><span>Opening (one step per line)</span><textarea name="openingChecklist" rows="6">${h((d.openingChecklist || []).map((i) => i.label).join("\n"))}</textarea></label>
     <label class="field"><span>Closing (one step per line)</span><textarea name="closingChecklist" rows="6">${h((d.closingChecklist || []).map((i) => i.label).join("\n"))}</textarea><small>Pick which shift uses which list on the Shift times tab.</small></label>
@@ -988,7 +992,37 @@ function reportView() {
 }
 
 // ------------------------------------------------------------ render
+// ---------- holiday theme: on automatically Dec 1 – Jan 6 (managers can switch it off in Settings)
+const isFestive = () => { const d = new Date(), m = d.getMonth(); return !S.settings?.festiveOff && (m === 11 || (m === 0 && d.getDate() <= 6)); };
+function festiveFx() {
+  const on = isFestive(); document.documentElement.classList.toggle("festive", on);
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let c = document.getElementById("snow");
+  if (!on || reduce) { c?.remove(); return; }
+  if (c) return;
+  c = Object.assign(document.createElement("canvas"), { id: "snow", ariaHidden: "true" }); document.body.appendChild(c);
+  const g = c.getContext("2d"); let W, H, flakes;
+  const size = () => { W = c.width = innerWidth * devicePixelRatio; H = c.height = innerHeight * devicePixelRatio;
+    flakes = Array.from({ length: Math.min(70, Math.round(innerWidth / 18)) }, () => ({ x: Math.random() * W, y: Math.random() * H, r: (1 + Math.random() * 2.4) * devicePixelRatio, s: (.3 + Math.random() * .8) * devicePixelRatio, w: Math.random() * 6.28 })); };
+  size(); addEventListener("resize", size);
+  const tick = () => { if (!document.getElementById("snow")) return;
+    if (!document.hidden) { g.clearRect(0, 0, W, H); g.fillStyle = "rgba(255,255,255,.9)";
+      for (const f of flakes) { f.y += f.s; f.w += .01; f.x += Math.sin(f.w) * .4 * devicePixelRatio; if (f.y > H) { f.y = -5; f.x = Math.random() * W; }
+        g.beginPath(); g.arc(f.x, f.y, f.r, 0, 6.283); g.fill(); } }
+    requestAnimationFrame(tick); };
+  requestAnimationFrame(tick);
+}
+function breakNote() {
+  if (!isFestive()) return "";
+  const today = ymd(now()), dates = (S.settings.closedDates || []).filter((d) => d >= today && /break/i.test(closedWhy(d))).sort();
+  if (!dates.length) return `<span class="holiday-chip">Happy holidays from N42°</span>`;
+  const step = (d, n) => { const x = new Date(d + "T12:00"); do { x.setDate(x.getDate() + n); } while (x.getDay() === 0 || x.getDay() === 6 || closed(ymd(x))); return x; };
+  const fmt = (x) => x.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+  const last = step(dates[0], -1), back = step(dates.at(-1), 1);
+  return `<span class="holiday-chip">Last shift before break: <b>${fmt(last)}</b> · Back <b>${fmt(back)}</b></span>`;
+}
 function render() {
+  festiveFx();
   if (!S.store) { $app.innerHTML = `<div class="loading">${logo()}</div>`; return wireLogos(); }
   if (!S.user) { $app.innerHTML = signInView(); wireLogos(); return mountGsi(); }
   if (!S.settings?.templates) { $app.innerHTML = `<div class="loading">${logo()}</div>`; return wireLogos(); }
@@ -1313,7 +1347,7 @@ function syncSettingsForm() {
     managerEmailMode: String(fd.get("managerEmailMode")), dailyDigest: !!fd.get("dailyDigest"), surveyEnabled: !!fd.get("surveyEnabled"),
     waitlistEnabled: !!fd.get("waitlistEnabled"), tradesEnabled: !!fd.get("tradesEnabled"), requireChecklist: !!fd.get("requireChecklist"),
     openingChecklist: listFrom(fd.get("openingChecklist"), S.draft.openingChecklist), closingChecklist: listFrom(fd.get("closingChecklist"), S.draft.closingChecklist),
-    txnsPerStaff: Number(fd.get("txnsPerStaff")) || 25, payRate: Number(fd.get("payRate")) || 0,
+    txnsPerStaff: Number(fd.get("txnsPerStaff")) || 25, payRate: Number(fd.get("payRate")) || 0, festiveOff: !fd.get("festiveOn"),
     checklist: String(fd.get("checklist") || "").split("\n").map((x) => x.trim()).filter(Boolean).map((label) => ({ id: (S.draft.checklist || []).find((i) => i.label === label)?.id || label.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 40), label })),
   });
 }
@@ -1376,6 +1410,13 @@ document.addEventListener("submit", async (e) => {
       if (low) { try { await S.store.reportStock({ item: low, level: "low", note: "From shift feedback: " + s.t.label + ", " + niceDay(s.day), source: "survey" }, S.user); } catch {} }
       S.mySurveys.add(s.id); S.survey = null; S.surveys = null; S.tab = "my"; render(); scrollTo(0, 0); toast("Thanks! Your feedback went to the managers.", "success");
     } catch (err) { console.error(err); toast("Couldn't send feedback. Try again."); }
+    return;
+  }
+  if (e.target.id === "link-form") {
+    const email = String(new FormData(e.target).get("email") || "").trim().toLowerCase();
+    if (!ALLOWED_DOMAINS.some((d) => email.endsWith("@" + d))) { S.authError = "Use your Anchor Bay school email."; return render(); }
+    try { S.authError = ""; await S.store.sendEmailLink(email); S.linkSent = email; render(); }
+    catch (err) { console.error(err); S.authError = "Couldn't send the link. Try again in a minute."; render(); }
     return;
   }
   if (e.target.id === "demo-form") {

@@ -831,3 +831,37 @@ input:focus, select:focus, textarea:focus { box-shadow: 0 0 0 3px var(--ab-red-t
 .next-chip span { font: 700 12px/1.2 var(--font-display) !important; letter-spacing: 0 !important; text-transform: none !important; }
 .next-chip b { white-space: nowrap; }
 @media (max-width: 720px) { .next-chip { width: 100%; } .next-chip b { white-space: normal; } }
+
+/* ---------- Holiday theme (html.festive, Dec 1 – Jan 6) */
+#snow { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 40; }
+.festive { --pine: #1f7a4d; --gold: #e0a526; }
+.festive .top { position: sticky; }
+.festive .top::after { content: ""; position: absolute; left: 0; right: 0; bottom: -9px; height: 14px; pointer-events: none;
+  background:
+    radial-gradient(circle at 10px 8px, #e53935 4px, transparent 5px) 0 0 / 80px 14px repeat-x,
+    radial-gradient(circle at 30px 8px, var(--gold) 4px, transparent 5px) 0 0 / 80px 14px repeat-x,
+    radial-gradient(circle at 50px 8px, var(--pine) 4px, transparent 5px) 0 0 / 80px 14px repeat-x,
+    radial-gradient(circle at 70px 8px, #4a90e2 4px, transparent 5px) 0 0 / 80px 14px repeat-x,
+    linear-gradient(#6b5a4e, #6b5a4e) 0 3px / 100% 1.5px no-repeat;
+  animation: twinkle 2.4s steps(2) infinite; }
+@keyframes twinkle { 50% { filter: brightness(1.35) saturate(1.2); } }
+.festive .hero { background-image: radial-gradient(circle at 12% 30%, rgba(255,255,255,.18) 2px, transparent 3px), radial-gradient(circle at 70% 60%, rgba(255,255,255,.14) 2px, transparent 3px), radial-gradient(circle at 40% 85%, rgba(255,255,255,.12) 1.5px, transparent 2.5px); background-size: 120px 120px, 160px 160px, 90px 90px; }
+.holiday-chip { display: inline-flex; align-items: center; gap: 6px; margin-bottom: 10px; padding: 7px 14px 7px 12px; border-radius: 999px; background: #e8f3ec; color: var(--pine); font: 600 13px/1.2 var(--font-display); }
+.holiday-chip::before { content: ""; width: 14px; height: 14px; flex: none; background: var(--pine); clip-path: polygon(50% 0, 85% 45%, 68% 45%, 95% 85%, 5% 85%, 32% 45%, 15% 45%); }
+.holiday-chip b { color: var(--pine); }
+.festive .aday.today .adate { box-shadow: 0 0 0 2px var(--pine), var(--shadow); }
+.festive .aday.today .adate .dnum { color: var(--pine); }
+.festive .adate .dtoday { background: var(--pine); }
+.festive .wk.on { background: linear-gradient(135deg, var(--ab-red), #a30000); }
+.festive .sotm { background: linear-gradient(120deg, #fff 0%, #fff 55%, #e8f3ec 100%); }
+.festive .guide-hero { background: linear-gradient(135deg, var(--ab-red) 0%, #a30000 70%, var(--pine) 140%); }
+@media (prefers-reduced-motion: reduce) { .festive .top::after { animation: none; } }
+@media print { #snow, .festive .top::after { display: none; } }
+/* email sign-in link */
+.maillink { margin-top: 6px; font-size: 14px; }
+.maillink summary { cursor: pointer; color: var(--grey-70); font: 600 13px/1.4 var(--font-display); text-align: center; list-style: none; }
+.maillink summary::-webkit-details-marker { display: none; }
+.maillink form { margin-top: 10px; flex-wrap: nowrap; }
+.maillink input { flex: 1; min-width: 0; }
+.linksent { font-size: 14px; background: #e6f4ea; color: var(--text-heading); padding: 12px 14px; border-radius: var(--r-sm); margin: 6px 0 0; }
+.hire p { margin: 0; }

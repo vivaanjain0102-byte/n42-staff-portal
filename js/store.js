@@ -47,6 +47,13 @@ async function firebaseStore() {
       popupRedirectResolver: A.browserPopupRedirectResolver,
     });
   } catch (e) { console.warn(e); auth = A.getAuth(app); }
+  if (A.isSignInWithEmailLink(auth, location.href)) {
+    let email = ""; try { email = localStorage.getItem("n42.linkEmail") || ""; } catch {}
+    if (!email) email = (window.prompt("To finish signing in, type the school email you asked for the link with:") || "").trim();
+    try { if (email) { await A.signInWithEmailLink(auth, email, location.href); try { localStorage.removeItem("n42.linkEmail"); } catch {} } }
+    catch (e) { console.error(e); window.__n42LinkError = "That sign-in link has expired or was already used. Ask for a new one."; }
+    history.replaceState(null, "", location.pathname);
+  }
   const db = fs.getFirestore(app);
   const { doc, getDoc, setDoc, updateDoc, deleteField, runTransaction, collection,
           query, where, onSnapshot, writeBatch, getDocs, serverTimestamp } = fs;
@@ -72,7 +79,7 @@ async function firebaseStore() {
         await new Promise((ok, no) => { if (window.google?.accounts?.id) return ok();
           const sc = document.querySelector("script[data-gsi]") || Object.assign(document.createElement("script"), { src: "https://accounts.google.com/gsi/client", async: true });
           sc.dataset.gsi = "1"; sc.addEventListener("load", ok); sc.addEventListener("error", () => no(new Error("Couldn't load Google sign-in."))); if (!sc.isConnected) document.head.appendChild(sc); });
-        google.accounts.id.initialize({ client_id: GOOGLE_SIGNIN_CLIENT_ID, ux_mode: "popup", hd: "students.abs.misd.net",
+        google.accounts.id.initialize({ client_id: GOOGLE_SIGNIN_CLIENT_ID, ux_mode: "popup",
           callback: async (r) => { try { await A.signInWithCredential(auth, A.GoogleAuthProvider.credential(r.credential)); } catch (e) { console.error(e); onErr?.("Sign-in didn't finish. Try again, or use the other sign-in link."); } } });
         el.innerHTML = ""; google.accounts.id.renderButton(el, { type: "standard", theme: "filled_blue", size: "large", shape: "pill", text: "signin_with", width: Math.min(360, el.clientWidth || 320) });
       } catch (e) { console.warn(e); onErr?.("", true); }
@@ -87,6 +94,11 @@ async function firebaseStore() {
         p.setCustomParameters({ prompt: "select_account", hd: "*" }); // school (Workspace) accounts only; domains checked below
       }
       await A.signInWithPopup(auth, p);
+    },
+    // Email sign-in link: for staff whose school account isn't a Google account (like @abs.misd.net)
+    async sendEmailLink(email) {
+      await A.sendSignInLinkToEmail(auth, email, { url: location.origin + location.pathname, handleCodeInApp: true });
+      try { localStorage.setItem("n42.linkEmail", email); } catch {}
     },
     signOut: () => A.signOut(auth),
     watchSettings(cb) {
