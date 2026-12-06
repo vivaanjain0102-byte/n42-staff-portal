@@ -1,6 +1,6 @@
 // N42° Staff Portal service worker: makes the site installable and loads the app shell fast.
 // Live data (Firebase, Google) always comes from the network.
-const CACHE = "n42-shell-v16";
+const CACHE = "n42-shell-v17";
 const SHELL = ["./", "index.html", "css/styles.css", "js/app.js", "js/store.js", "js/config.js", "js/calendar.js", "js/tour.js", "js/binder.js",
   "manifest.webmanifest", "assets/icons/icon-192.png", "assets/icons/icon-512.png"];
 self.addEventListener("install", (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });

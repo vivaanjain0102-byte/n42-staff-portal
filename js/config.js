@@ -53,7 +53,8 @@ export const HIRING = {
 export const OWNER_EMAILS = [
   "jainv0134@students.abs.misd.net",
   "jainv0134@absstudents.abs.misd.net",
-  "jyono@abs.misd.net"
+  "jyono@abs.misd.net",
+  "yonojacob@abs.misd.net"
 ];
 
 // 6) Starting settings. After launch, managers change these inside the
