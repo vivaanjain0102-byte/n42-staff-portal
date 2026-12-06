@@ -469,8 +469,8 @@ function guideView(id) {
 
 // ------------------------------------------------------------ manager
 function managerView() {
-  const subs = [["coverage", "Coverage"], ["stock", "Stock"], ["sales", "Sales"], ["report", "SBE report"], ["binder", "SBE binder"], ["surveys", "Feedback"], ["staff", "Staff"], ["onboard", "Onboarding"], ["shifts", "Shift times"], ["settings", "Settings"], ["mres", "Resources"]];
-  const body = { coverage: coverageView, stock: stockView, sales: salesView, report: reportView, binder: () => binder.view(), surveys: surveysView, staff: staffView, onboard: onboardView, shifts: templatesView, settings: settingsView, mres: mgrResourcesView }[S.mgr]();
+  const subs = [["coverage", "Coverage"], ["stock", "Stock"], ["sales", "Sales"], ["report", "SBE report"], ["binder", "SBE binder"], ["surveys", "Feedback"], ["staff", "Staff"], ["onboard", "Onboarding"], ["shifts", "Shift times"], ["checklists", "Checklists"], ["settings", "Settings"], ["mres", "Resources"]];
+  const body = { coverage: coverageView, stock: stockView, sales: salesView, report: reportView, binder: () => binder.view(), surveys: surveysView, staff: staffView, onboard: onboardView, shifts: templatesView, checklists: checklistsView, settings: settingsView, mres: mgrResourcesView }[S.mgr]();
   return `<div class="wrap page"><div class="head-row"><h1>Manager</h1>${S.store.mode === "live" ? `<span class="tag ${S.robotOk ? "ok" : ""}">${S.robotOk ? "Email robot running" : "Email robot not detected"}</span>` : ""}</div>
     <nav class="subtabs">${subs.map(([k, l]) => `<button class="tab ${S.mgr === k ? "on" : ""}" data-act="mgr" data-v="${k}">${l}</button>`).join("")}</nav>${body}</div>`;
 }
@@ -513,6 +513,35 @@ function tradesPanel() {
   const list = need("tradesAll", () => S.store.listTrades()).slice(0, 15);
   return `<h2 class="sub-h">Trades between staff</h2>${list.length ? `<div class="scroll"><table class="tbl stack"><thead><tr><th>From</th><th>Shift</th><th>To</th><th>Their shift</th><th>Status</th></tr></thead><tbody>
     ${list.map((t) => `<tr><td>${h(t.fromName)}</td><td class="nw">${h(t.fromLabel)}, ${h(t.fromDate)}</td><td>${h(t.toName)}</td><td class="nw">${t.toSlot ? `${h(t.toLabel)}, ${h(t.toDate)}` : "Giveaway"}</td><td><span class="tag ${t.status === "accepted" ? "ok" : t.status === "pending" ? "warn" : ""}">${h(t.status)}</span></td></tr>`).join("")}</tbody></table></div>` : `<p class="muted">No trades in the last 30 days.</p>`}`;
+}
+// ---------- opening and closing checklists editor
+const CL_KINDS = [["openingChecklist", "opening", "Opening checklist", "Done at the start of the shift that opens the store."],
+  ["closingChecklist", "closing", "Closing checklist", "Done before the last crew of the day leaves."]];
+function checklistsView() {
+  if (!S.draft) S.draft = structuredClone(S.settings);
+  const d = S.draft;
+  const col = ([key, kind, title, sub]) => {
+    const items = d[key] || [], used = d.templates.filter((t) => t.checklist === kind).map((t) => t.label);
+    return `<section class="card cl-edit"><div class="cl-head"><div><h2>${title}</h2><p class="muted sm">${sub}</p></div><span class="tag">${items.length} step${items.length === 1 ? "" : "s"}</span></div>
+      <p class="cl-used">${used.length ? `Shows on: ${used.map((l) => `<b>${h(l)}</b>`).join(", ")}` : `<span class="warn-t">Not on any shift yet.</span> Pick a shift below.`}</p>
+      <ol class="cl-rows">${items.map((it, i) => `<li><span class="cl-n">${i + 1}</span>
+        <input aria-label="Step ${i + 1}" maxlength="120" data-cl="${key}" data-ci="${i}" value="${h(it.label)}">
+        <span class="cl-btns"><button type="button" class="icon" aria-label="Move up" data-act="cl-up" data-k="${key}" data-v="${i}" ${i ? "" : "disabled"}>↑</button><button type="button" class="icon" aria-label="Move down" data-act="cl-down" data-k="${key}" data-v="${i}" ${i < items.length - 1 ? "" : "disabled"}>↓</button><button type="button" class="icon" aria-label="Delete step" data-act="cl-del" data-k="${key}" data-v="${i}">×</button></span></li>`).join("")
+        || `<li class="muted">No steps yet.</li>`}</ol>
+      <div class="cl-add"><input id="cl-new-${kind}" maxlength="120" placeholder="Add a step, like &quot;Wipe down the counters&quot;" data-enter="cl-add" data-k="${key}"><button type="button" class="btn ghost sm" data-act="cl-add" data-k="${key}">Add step</button></div></section>`;
+  };
+  return `<p class="lede">These are the steps staff check off on their shift. Edit, reorder or remove any step, then save. Changes show up for everyone right away. Steps already checked off today stay checked if you only reword them.</p>
+    <div class="cl-grid">${CL_KINDS.map(col).join("")}</div>
+    <section class="card cl-which"><h2>Which shift uses which list</h2><div class="cl-shifts">${d.templates.map((t, i) => `<label class="field"><span>${h(t.label)} · ${fmtTime(t.start)}</span>
+      <select data-t="${i}" data-f="checklist">${[["", "No checklist"], ["opening", "Opening checklist"], ["closing", "Closing checklist"]].map(([v, l]) => `<option value="${v}" ${(t.checklist || "") === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>`).join("")}</div></section>
+    <div class="row gap"><span class="spacer"></span><button class="btn ghost sm" data-act="discard">Discard changes</button><button class="btn sm" data-act="save">Save checklists</button></div>`;
+}
+function clAdd(key) {
+  const kind = key.startsWith("opening") ? "opening" : "closing", inp = document.getElementById("cl-new-" + kind);
+  const label = (inp?.value || "").trim(); if (!label) return toast("Type the step first.");
+  const id = label.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 32) + "-" + Date.now().toString(36).slice(-4);
+  S.draft[key] = [...(S.draft[key] || []), { id, label }]; render();
+  setTimeout(() => document.getElementById("cl-new-" + kind)?.focus(), 0);
 }
 function templatesView() {
   if (!S.draft) S.draft = structuredClone(S.settings);
@@ -558,8 +587,7 @@ function settingsView() {
     <label class="check wide"><input type="checkbox" name="requireChecklist" ${d.requireChecklist ? "checked" : ""}><span>Staff can't pick shifts until a manager approves them (admins are exempt)</span></label>
     <label class="check"><input type="checkbox" name="festiveOn" ${!d.festiveOff ? "checked" : ""}><span>Holiday theme in December (snow and lights)</span></label>
     <h2 class="sub-h wide">Opening and closing checklists</h2>
-    <label class="field"><span>Opening (one step per line)</span><textarea name="openingChecklist" rows="6">${h((d.openingChecklist || []).map((i) => i.label).join("\n"))}</textarea></label>
-    <label class="field"><span>Closing (one step per line)</span><textarea name="closingChecklist" rows="6">${h((d.closingChecklist || []).map((i) => i.label).join("\n"))}</textarea><small>Pick which shift uses which list on the Shift times tab.</small></label>
+    <p class="wide muted">Edit these on the <button type="button" class="linkish" data-act="mgr" data-v="checklists">Checklists tab</button>.</p>
     <label class="field"><span>Transactions one person can handle per shift</span><input type="number" min="5" max="200" name="txnsPerStaff" value="${h(d.txnsPerStaff || 25)}"><small>Used for staffing suggestions on the Sales tab.</small></label>
     <h2 class="sub-h wide">Closed days</h2>
     <div class="field wide"><div class="row gap closed-row"><label class="field"><span>From</span><input type="date" id="cl-from"></label><label class="field"><span>To (optional)</span><input type="date" id="cl-to"></label>
@@ -1064,7 +1092,7 @@ function wireLogos() {
     if (img.complete) (img.naturalWidth ? ok : fail)(); else { img.addEventListener("error", fail, { once: true }); img.addEventListener("load", ok, { once: true }); }
   });
 }
-const busyForm = () => S.survey || (S.tab === "manager" && ["shifts", "settings", "mres", "sales", "report", "binder"].includes(S.mgr)) || (S.tab === "resources" && S.res) || !!document.querySelector(".scrim, .tour");
+const busyForm = () => S.survey || (S.tab === "manager" && ["shifts", "checklists", "settings", "mres", "sales", "report", "binder"].includes(S.mgr)) || (S.tab === "resources" && S.res) || !!document.querySelector(".scrim, .tour");
 function subscribeSlots() {
   const n = Number(S.settings.windowWeeks), f = mondayOf(now()); f.setDate(f.getDate() - 21);
   const firstOfMonth = new Date(now().getFullYear(), now().getMonth() - 1, 1), from = ymd(f < firstOfMonth ? f : firstOfMonth);
@@ -1329,6 +1357,11 @@ async function act(a, el) {
       case "add-t": S.draft.templates.push({ id: "s" + Date.now().toString(36), label: "New shift", days: [1, 2, 3, 4, 5], start: "12:00", end: "12:30", capacity: 4 }); render(); break;
       case "del-t": S.draft.templates.splice(Number(el.dataset.v), 1); render(); break;
       case "discard": S.draft = null; render(); break;
+      case "cl-add": clAdd(el.dataset.k); break;
+      case "cl-del": case "cl-up": case "cl-down": { const a = [...S.draft[el.dataset.k]], i = Number(el.dataset.v);
+        if (el.dataset.act === "cl-del") a.splice(i, 1);
+        else { const j = el.dataset.act === "cl-up" ? i - 1 : i + 1; if (j < 0 || j >= a.length) break; [a[i], a[j]] = [a[j], a[i]]; }
+        S.draft[el.dataset.k] = a; render(); break; }
       case "save": await saveDraft(); break;
       case "add-closed": {
         const f = document.getElementById("cl-from").value, t = document.getElementById("cl-to").value || f, why = document.getElementById("cl-why").value.trim();
@@ -1370,7 +1403,7 @@ function syncSettingsForm() {
     dropRecipients: String(fd.get("dropRecipients") || "").split("\n").map((l) => { const m = l.match(/^\s*(.*?)\s*<\s*([^>]+@[^>]+)\s*>\s*(.*)$/); return m ? { name: m[1] || m[2], email: m[2].toLowerCase(), phone: m[3].trim() } : null; }).filter(Boolean),
     managerEmailMode: String(fd.get("managerEmailMode")), dailyDigest: !!fd.get("dailyDigest"), surveyEnabled: !!fd.get("surveyEnabled"),
     waitlistEnabled: !!fd.get("waitlistEnabled"), tradesEnabled: !!fd.get("tradesEnabled"), requireChecklist: !!fd.get("requireChecklist"),
-    openingChecklist: listFrom(fd.get("openingChecklist"), S.draft.openingChecklist), closingChecklist: listFrom(fd.get("closingChecklist"), S.draft.closingChecklist),
+    
     txnsPerStaff: Number(fd.get("txnsPerStaff")) || 25, payRate: Number(fd.get("payRate")) || 0, festiveOff: !fd.get("festiveOn"),
     checklist: String(fd.get("checklist") || "").split("\n").map((x) => x.trim()).filter(Boolean).map((label) => ({ id: (S.draft.checklist || []).find((i) => i.label === label)?.id || label.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 40), label })),
   });
@@ -1381,6 +1414,7 @@ async function saveDraft() {
   if (bad) return toast(`Check "${bad.label || "unnamed shift"}": it needs a name, a day, spots, and an end after its start.`);
   if (!(S.draft.dropRecipients || []).length) return toast("Add at least one person for drop emails, as Name <email>.");
   S.draft.templates.forEach((t) => (t.capacity = Number(t.capacity)));
+  ["openingChecklist", "closingChecklist"].forEach((k) => { S.draft[k] = (S.draft[k] || []).map((i) => ({ ...i, label: String(i.label || "").trim() })).filter((i) => i.label); });
   await S.store.saveSettings(S.draft); S.draft = null; toast("Saved.", "success"); render();
 }
 
@@ -1391,6 +1425,9 @@ document.addEventListener("click", (e) => {
   e.preventDefault(); act(el.dataset.act, el);
 });
 document.addEventListener("keydown", (e) => { if ((e.key === "Enter" || e.key === " ") && e.target.matches?.('[role="button"][data-act]')) { e.preventDefault(); act(e.target.dataset.act, e.target); } });
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && e.target.dataset?.enter === "cl-add") { e.preventDefault(); clAdd(e.target.dataset.k); }
+});
 document.addEventListener("change", async (e) => {
   const el = e.target;
   if (el.id === "stay-in") { setStaySignedIn(el.checked); return; }
@@ -1408,7 +1445,9 @@ document.addEventListener("change", async (e) => {
   if (el.dataset.att) { try { await S.store.setAttendance(el.dataset.att, el.dataset.uid, el.value); toast("Attendance saved."); } catch (err) { toast("Couldn't save attendance."); } }
 });
 document.addEventListener("input", (e) => {
-  const el = e.target; if (!el.dataset.t || !S.draft) return;
+  const el = e.target;
+  if (el.dataset.cl && S.draft) { const it = S.draft[el.dataset.cl]?.[Number(el.dataset.ci)]; if (it) it.label = el.value; return; }
+  if (!el.dataset.t || !S.draft) return;
   const t = S.draft.templates[Number(el.dataset.t)];
   if (el.dataset.f === "day") { const d = Number(el.dataset.d); t.days = el.checked ? [...new Set([...t.days.map(Number), d])].sort() : t.days.map(Number).filter((x) => x !== d); }
   else t[el.dataset.f] = el.dataset.f === "capacity" ? Number(el.value) : el.value;

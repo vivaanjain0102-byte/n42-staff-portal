@@ -891,3 +891,26 @@ input:focus, select:focus, textarea:focus { box-shadow: 0 0 0 3px var(--ab-red-t
 .xm-body { padding: 22px 24px 24px; font-size: 15px; line-height: 1.6; }
 .xm-body p { margin: 0 0 12px; } .xm-sign { margin-top: 16px !important; }
 .xm-body .btn { margin-top: 10px; }
+
+/* Manager: checklist editor */
+.cl-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 18px; margin-bottom: 18px; }
+.cl-edit { display: grid; gap: 12px; align-content: start; }
+.cl-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.cl-head h2 { margin: 0 0 2px; }
+.cl-head p { margin: 0; }
+.cl-used { margin: 0; font-size: 13px; color: var(--grey-55); }
+.cl-used b { color: #000; }
+.warn-t { color: var(--ab-red); font-weight: 600; }
+.cl-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.cl-rows li { display: grid; grid-template-columns: 26px 1fr auto; align-items: center; gap: 8px; }
+.cl-n { width: 26px; height: 26px; border-radius: 50%; background: var(--ab-red-tint, #fbe9e9); color: var(--ab-red); font-weight: 700; font-size: 12px; display: grid; place-items: center; }
+.cl-rows input, .cl-add input { width: 100%; min-height: 40px; border: 1px solid var(--border-rule); border-radius: 10px; padding: 8px 12px; font: inherit; background: #fff; }
+.cl-rows input:focus, .cl-add input:focus { outline: 2px solid var(--ab-red); outline-offset: 0; border-color: transparent; }
+.cl-btns { display: flex; gap: 2px; }
+.cl-btns .icon { width: 32px; height: 32px; border-radius: 8px; }
+.cl-btns .icon:disabled { opacity: .3; cursor: default; }
+.cl-add { display: grid; grid-template-columns: 1fr auto; gap: 8px; padding-top: 4px; border-top: 1px dashed var(--border-rule); padding-top: 12px; }
+.cl-which { margin-bottom: 18px; }
+.cl-which h2 { margin: 0 0 12px; }
+.cl-shifts { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+@media (max-width: 520px) { .cl-rows li { grid-template-columns: 22px 1fr; } .cl-btns { grid-column: 2; justify-content: flex-end; } }
