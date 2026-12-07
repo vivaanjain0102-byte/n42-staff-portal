@@ -6,7 +6,7 @@ import { makeBinder } from "./binder.js";
 
 const S = {
   store: null, user: null, settings: null, slots: new Map(), authError: "",
-  tab: "schedule", mgr: "coverage", week: 0, month: null, showOpen: true,
+  tab: "schedule", mgr: "attendance", week: 0, month: null, showOpen: true,
   draft: null, users: null, drops: null, surveys: null, mySurveys: new Set(),
   res: null, resIndex: null, resHtml: {}, survey: null, unsub: null, rangeKey: "",
   robotOk: false, gcalMsg: "", wantSurvey: location.hash === "#survey",
@@ -269,7 +269,22 @@ function nextChip() {
   return `<div class="next-chip">${n ? `<span>Your next shift</span><b>${niceDay(n.day)} · ${fmtTime(n.t.start)}</b><em>${h(n.t.label)}</em>` : `<span>Your next shift</span><b>None yet</b><em>Pick one below</em>`}</div>`;
 }
 const bannerKey = (b) => "n42banner:" + [...String(b.text)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) | 0, 7);
+function adminBannerView() {
+  const t = new Date(now()); const today = ymd(t), sh = closed(today) ? [] : shiftsOn(t);
+  const live = sh.find((s) => shiftState(s) === "live"), done = sh.filter((s) => shiftState(s) === "done"), next = sh.find((s) => shiftState(s) === "upcoming");
+  const unmarked = [...done, ...(live ? [live] : [])].reduce((a, s) => a + Object.keys(s.members).filter((u) => !s.attendance[u]).length, 0);
+  const wk = weekShifts(S.week || 0).filter((s) => !closed(s.date) && s.start > now()), open = wk.reduce((a, s) => a + Math.max(0, s.capacity - count(s)), 0);
+  let msg;
+  if (live) msg = `<b>${h(live.t.label)} is on now</b> until ${fmtTime(live.t.end)} · ${count(live)} of ${live.capacity} scheduled.`;
+  else if (unmarked) msg = `<b>${unmarked} ${unmarked === 1 ? "person needs" : "people need"} attendance marked</b> from today's shifts.`;
+  else if (next) msg = `<b>Next up: ${h(next.t.label)} at ${fmtTime(next.t.start)}</b> · ${count(next)} of ${next.capacity} spots filled.`;
+  else msg = sh.length ? `<b>All of today's attendance is marked.</b>` : `<b>No shifts today.</b>`;
+  msg += ` ${open ? `${open} open spot${open === 1 ? "" : "s"} left this week.` : "Every spot this week is filled."}`;
+  return `<div class="ann admin" role="status"><div class="wrap ann-in"><span class="ann-tag">Admin</span><p>${msg}</p>
+    <button class="btn sm ann-btn" data-act="open-att">${live || unmarked ? "Take attendance" : "Attendance"}</button></div></div>`;
+}
 function bannerView() {
+  if (isMgr()) return adminBannerView();
   const b = S.settings.banner;
   if (!b?.on || !String(b.text || "").trim()) return "";
   try { if (localStorage.getItem(bannerKey(b))) return ""; } catch {}
@@ -469,8 +484,8 @@ function guideView(id) {
 
 // ------------------------------------------------------------ manager
 function managerView() {
-  const subs = [["coverage", "Coverage"], ["stock", "Stock"], ["sales", "Sales"], ["report", "SBE report"], ["binder", "SBE binder"], ["surveys", "Feedback"], ["staff", "Staff"], ["onboard", "Onboarding"], ["shifts", "Shift times"], ["checklists", "Checklists"], ["settings", "Settings"], ["mres", "Resources"]];
-  const body = { coverage: coverageView, stock: stockView, sales: salesView, report: reportView, binder: () => binder.view(), surveys: surveysView, staff: staffView, onboard: onboardView, shifts: templatesView, checklists: checklistsView, settings: settingsView, mres: mgrResourcesView }[S.mgr]();
+  const subs = [["attendance", "Attendance"], ["coverage", "Coverage"], ["stock", "Stock"], ["sales", "Sales"], ["report", "SBE report"], ["binder", "SBE binder"], ["surveys", "Feedback"], ["staff", "Staff"], ["onboard", "Onboarding"], ["shifts", "Shift times"], ["checklists", "Checklists"], ["settings", "Settings"], ["mres", "Resources"]];
+  const body = { attendance: attendanceView, coverage: coverageView, stock: stockView, sales: salesView, report: reportView, binder: () => binder.view(), surveys: surveysView, staff: staffView, onboard: onboardView, shifts: templatesView, checklists: checklistsView, settings: settingsView, mres: mgrResourcesView }[S.mgr]();
   return `<div class="wrap page"><div class="head-row"><h1>Manager</h1>${S.store.mode === "live" ? `<span class="tag ${S.robotOk ? "ok" : ""}">${S.robotOk ? "Email robot running" : "Email robot not detected"}</span>` : ""}</div>
     <nav class="subtabs">${subs.map(([k, l]) => `<button class="tab ${S.mgr === k ? "on" : ""}" data-act="mgr" data-v="${k}">${l}</button>`).join("")}</nav>${body}</div>`;
 }
@@ -494,6 +509,39 @@ function coverageView() {
             <button aria-label="Remove ${h(m.name)}" data-act="remove" data-id="${s.id}" data-uid="${h(uid)}">×</button></span>`).join("") || '<span class="muted">Nobody yet</span>'}</div></td>
           <td class="r"><button class="btn ghost sm" data-act="admin-add" data-id="${s.id}">Add</button></td></tr>`;
       }).join("")).join("")}</tbody></table></div>${dropsPanel()}`;
+}
+// ---------- attendance: per-shift roster, no-shows, drops
+const shiftState = (s) => s.start > now() ? "upcoming" : s.end > now() ? "live" : "done";
+function attendanceDay() { // today if a shift has started, else the most recent day with shifts
+  const t = new Date(now()); t.setHours(0, 0, 0, 0);
+  for (let i = 0; i < 14; i++) { const d = new Date(t); d.setDate(d.getDate() - i);
+    const sh = closed(ymd(d)) ? [] : shiftsOn(d); if (sh.length && (i > 0 || sh.some((s) => s.start <= now()))) return ymd(d); }
+  return ymd(t);
+}
+function attendanceView() {
+  if (!S.attDay) S.attDay = attendanceDay();
+  const day = parseDate(S.attDay), drops = need("drops", () => S.store.listDrops());
+  const isToday = S.attDay === ymd(now()), sh = closed(S.attDay) ? [] : shiftsOn(day);
+  const card = (s) => {
+    const st = shiftState(s), mem = Object.entries(s.members), att = (u) => s.attendance[u] || "";
+    const n = (v) => mem.filter(([u]) => att(u) === v).length, unmarked = mem.filter(([u]) => !att(u)).length;
+    const gone = drops.filter((d) => d.slotId === s.id && d.type !== "cover");
+    const asked = drops.filter((d) => d.slotId === s.id && d.type === "cover");
+    return `<section class="card att-card ${st}"><div class="att-head"><div><span class="att-state ${st}">${st === "live" ? "On now" : st === "done" ? "Ended" : "Upcoming"}</span>
+        <h2>${h(s.t.label)}</h2><p class="muted sm">${fmtTime(s.t.start)} – ${fmtTime(s.t.end)} · ${mem.length} of ${s.capacity} scheduled</p></div>
+        ${st === "upcoming" ? "" : `<div class="att-counts"><span class="ok">${n("present")} present</span><span class="lt">${n("late")} late</span><span class="ns">${n("absent")} no-show</span>${st !== "upcoming" && unmarked ? `<span class="um">${unmarked} not marked</span>` : ""}</div>`}</div>
+      ${mem.length ? `<ul class="att-list">${mem.map(([u, m]) => `<li class="${att(u) || "none"}">${avatar(u, m.name, "sm")}<div class="att-who"><b>${h(m.name)}</b>${s.cover[u] ? `<span class="muted sm">Asked for cover</span>` : m.fromWaitlist ? `<span class="muted sm">From the waitlist</span>` : m.viaTrade ? `<span class="muted sm">Traded in</span>` : ""}</div>
+          <div class="seg att-seg" role="group" aria-label="Attendance for ${h(m.name)}">${[["present", "Present"], ["late", "Late"], ["absent", "No-show"]].map(([v, l]) => `<button type="button" class="${att(u) === v ? "on " + v : ""}" data-act="att-set" data-id="${s.id}" data-uid="${h(u)}" data-v="${v}" ${st === "upcoming" ? "disabled title=\"You can mark attendance once the shift starts\"" : ""}>${l}</button>`).join("")}</div>
+          <button type="button" class="btn ghost sm att-drop" data-act="att-drop" data-id="${s.id}" data-uid="${h(u)}">Drop</button></li>`).join("")}</ul>
+        ${st !== "upcoming" && unmarked ? `<button type="button" class="btn ghost sm" data-act="att-all" data-id="${s.id}">Mark everyone else present</button>` : ""}` : `<p class="muted">Nobody is on this shift.</p>`}
+      <div class="att-drops"><h3 class="mini-h">Dropped this shift</h3>${gone.length ? `<ul>${gone.map((d) => `<li><span class="tag ${d.type === "noshow" ? "bad" : ""}">${d.type === "noshow" ? "No-show" : "Dropped"}</span> <b>${h(d.name)}</b> <span class="muted sm">· ${d.byAdmin ? `by ${h(short(d.by || "an admin"))}` : d.method === "text" ? "texted a manager" : d.toName ? `emailed ${h(d.toName)}` : "self"} · ${h(new Date(d.at).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }))}</span>${d.message && !d.byAdmin ? `<div class="msg sm">"${h(d.message)}"</div>` : ""}</li>`).join("")}</ul>` : `<p class="muted sm">Nobody dropped this shift.</p>`}
+        ${asked.length ? `<p class="muted sm">Cover requests: ${asked.map((d) => h(short(d.name))).join(", ")}</p>` : ""}</div></section>`;
+  };
+  return `<div class="att-bar"><button class="icon" aria-label="Previous day" data-act="att-day" data-v="-1">‹</button>
+      <div class="att-date"><b>${isToday ? "Today" : h(DAY[day.getDay()][0] + DAY[day.getDay()].slice(1).toLowerCase())}</b><span>${h(niceDay(day))}</span></div>
+      <button class="icon" aria-label="Next day" data-act="att-day" data-v="1">›</button>${isToday ? "" : `<button class="btn ghost sm" data-act="att-day" data-v="0">Today</button>`}</div>
+    <p class="lede">Mark who showed up, see who dropped, and drop anyone who didn't come. A no-show stays on the shift so it counts toward their reliability. <b>Drop</b> takes them off the shift completely and opens the spot.</p>
+    ${closed(S.attDay) ? `<p class="note">${h(closedWhy(S.attDay))}. No shifts this day.</p>` : sh.length ? `<div class="att-grid">${sh.map(card).join("")}</div>` : `<p class="note">No shifts on this day.</p>`}`;
 }
 function checkChip(s) {
   const list = shiftList(s); if (!list.length || s.start > now()) return "";
@@ -746,6 +794,9 @@ const markSeen = (k, patch) => { try { localStorage.setItem(seenKey(k), "1"); } 
 async function firstRun() {
   if (S.firstRunDone) return; S.firstRunDone = true;
   await christmasCard();
+  if (isMgr() && S.tab !== "manager") { const t = new Date(now()), sh = closed(ymd(t)) ? [] : shiftsOn(t);
+    if (sh.some((x) => x.start <= now())) { S.tab = "manager"; S.mgr = "attendance"; S.attDay = ymd(t); S.drops = null; render(); scrollTo(0, 0);
+      toast(sh.some((x) => shiftState(x) === "live") ? "A shift is on now. Take attendance here." : "Today's shift has ended. Mark attendance here."); } }
   for (let i = 0; i < 20 && !S.people; i++) await new Promise((r) => setTimeout(r, 150));
   const [p, so] = await Promise.all([S.profileReady, S.signoffsReady]);
   if (p === null || so === null) return; // couldn't load: never guess, or we'd repeat the welcome flow
@@ -1172,7 +1223,7 @@ async function act(a, el) {
   try {
     switch (a) {
       case "tab": S.tab = el.dataset.v; S.draft = null; S.res = null; S.survey = null; if (S.tab === "manager") { S.drops = null; S.surveys = null; S.tradesAll = null; S.allSignoffs = null; } render(); scrollTo(0, 0); break;
-      case "mgr": S.mgr = el.dataset.v; S.draft = null; if (["staff", "coverage", "onboard"].includes(S.mgr)) { S.users = null; S.drops = null; S.tradesAll = null; S.allSignoffs = null; } if (["surveys", "staff"].includes(S.mgr)) S.surveys = null; if (S.mgr === "stock") S.stock = null; if (S.mgr === "sales") S.sales = null; if (S.mgr === "report") S.reportData = null; if (S.mgr === "binder") binder.reset(); render(); break;
+      case "mgr": S.mgr = el.dataset.v; S.draft = null; if (S.mgr === "attendance") S.drops = null; if (["staff", "coverage", "onboard"].includes(S.mgr)) { S.users = null; S.drops = null; S.tradesAll = null; S.allSignoffs = null; } if (["surveys", "staff"].includes(S.mgr)) S.surveys = null; if (S.mgr === "stock") S.stock = null; if (S.mgr === "sales") S.sales = null; if (S.mgr === "report") S.reportData = null; if (S.mgr === "binder") binder.reset(); render(); break;
       case "week": S.week = Number(el.dataset.v); render(); break;
       case "month": { const m = S.month.m + Number(el.dataset.v); S.month = { y: S.month.y + Math.floor(m / 12), m: ((m % 12) + 12) % 12 }; render(); break; }
       case "goto-day": S.week = Math.max(0, weekIndexOf(el.dataset.v)); S.tab = "schedule"; render(); scrollTo(0, 0); break;
@@ -1184,6 +1235,7 @@ async function act(a, el) {
       case "toggle-past": S.showPast = !S.showPast; render(); break;
       case "profile": await openProfile(false); break;
       case "bx-mode": case "bx-preview": case "bx-edit": case "bx-print": case "bx-delphoto": await binder.act(a, el); break;
+      case "open-att": S.tab = "manager"; S.mgr = "attendance"; S.attDay = null; S.drops = null; render(); scrollTo(0, 0); break;
       case "dismiss-banner": try { localStorage.setItem(bannerKey(S.settings.banner), "1"); } catch {} S.bannerHidden = true; render(); break;
       case "ob-later": render(); break;
       case "reset-demo": if (await confirmBox("Reset demo?", "This clears demo shifts, settings and feedback in this browser.", "Reset")) S.store.resetDemo(); break;
@@ -1217,6 +1269,21 @@ async function act(a, el) {
         toast("Cover requested. Your shift is posted for coworkers."); await afterEmail(entry); break;
       }
       case "cover-cancel": await S.store.setCover(el.dataset.id, S.user.uid, false); toast("Cover request canceled. The shift is still yours."); break;
+      case "att-day": { const v = Number(el.dataset.v); if (!v) S.attDay = ymd(now()); else { const d = parseDate(S.attDay); do { d.setDate(d.getDate() + v); } while (d.getDay() === 0 || d.getDay() === 6); S.attDay = ymd(d); } render(); break; }
+      case "att-set": { const s = findShift(el.dataset.id), u = el.dataset.uid, m = s?.members[u]; if (!m) return;
+        const v = s.attendance[u] === el.dataset.v ? "" : el.dataset.v;
+        await S.store.setAttendance(s.id, u, v);
+        if (s.attendance[u] === "absent" && v !== "absent") { const all = await S.store.listDrops().catch(() => []); for (const d of all.filter((x) => x.slotId === s.id && x.uid === u && x.type === "noshow")) await S.store.deleteDrop(d.id || d.at).catch(console.error); S.drops = null; }
+        if (v === "absent") { await S.store.adminLogDrop({ type: "noshow", uid: u, name: m.name, email: m.email || "", slotId: s.id, date: s.date, label: s.t.label, start: s.t.start, by: S.user.name, byEmail: S.user.email }).catch(console.error); S.drops = null; }
+        toast(v === "absent" ? `${short(m.name)} marked as a no-show.` : v ? "Saved." : "Cleared."); render(); break; }
+      case "att-all": { const s = findShift(el.dataset.id); if (!s) return;
+        for (const u of Object.keys(s.members)) if (!s.attendance[u]) await S.store.setAttendance(s.id, u, "present");
+        toast("Everyone else marked present.", "success"); break; }
+      case "att-drop": { const s = findShift(el.dataset.id), u = el.dataset.uid, m = s?.members[u]; if (!m) return;
+        if (!(await confirmBox("Drop from this shift?", `Take ${m.name} off ${s.t.label} on ${niceDay(s.day)}? Their spot opens up and it's logged under "Dropped this shift." No email is sent.`, "Drop"))) break;
+        await S.store.drop(s.id, u); await clearTradesFor(s.id);
+        await S.store.adminLogDrop({ type: "drop", uid: u, name: m.name, email: m.email || "", slotId: s.id, date: s.date, label: s.t.label, start: s.t.start, by: S.user.name, byEmail: S.user.email }).catch(console.error);
+        S.drops = null; toast(`${short(m.name)} dropped.`); render(); break; }
       case "remove": {
         const s = findShift(el.dataset.id); const m = s?.members[el.dataset.uid]; if (!m) return;
         if (await confirmBox("Remove from shift?", `Remove ${m.name} from ${s.t.label} on ${niceDay(s.day)}?`, "Remove")) { await S.store.drop(s.id, el.dataset.uid); toast("Removed."); }

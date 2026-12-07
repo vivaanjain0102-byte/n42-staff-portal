@@ -914,3 +914,47 @@ input:focus, select:focus, textarea:focus { box-shadow: 0 0 0 3px var(--ab-red-t
 .cl-which h2 { margin: 0 0 12px; }
 .cl-shifts { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
 @media (max-width: 520px) { .cl-rows li { grid-template-columns: 22px 1fr; } .cl-btns { grid-column: 2; justify-content: flex-end; } }
+
+/* Manager: attendance */
+.att-bar { display: flex; align-items: center; gap: 10px; margin: 4px 0 14px; }
+.att-bar .icon { width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--border-rule); background: #fff; font-size: 22px; line-height: 1; }
+.att-date { display: grid; min-width: 150px; text-align: center; }
+.att-date b { font-family: var(--font-display, inherit); font-size: 20px; }
+.att-date span { font-size: 13px; color: var(--grey-55); }
+.att-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 18px; }
+.att-card { display: grid; gap: 14px; align-content: start; border-top: 5px solid var(--border-rule); }
+.att-card.live { border-top-color: #1f7a4d; box-shadow: 0 0 0 2px rgba(31,122,77,.18), var(--shadow-card, 0 1px 3px rgba(0,0,0,.06)); }
+.att-card.done { border-top-color: var(--ab-red); }
+.att-head { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.att-head h2 { margin: 4px 0 2px; }
+.att-head p { margin: 0; }
+.att-state { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; padding: 3px 9px; border-radius: 999px; background: #eee; color: #555; }
+.att-state.live { background: #e3f3ea; color: #1f7a4d; }
+.att-state.live::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #1f7a4d; margin-right: 6px; vertical-align: 1px; animation: attpulse 1.4s infinite; }
+@keyframes attpulse { 50% { opacity: .3; } }
+@media (prefers-reduced-motion: reduce) { .att-state.live::before { animation: none; } }
+.att-state.done { background: var(--ab-red-tint, #fbe9e9); color: var(--ab-red); }
+.att-counts { display: flex; flex-wrap: wrap; gap: 6px; align-content: flex-start; }
+.att-counts span { font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 999px; }
+.att-counts .ok { background: #e3f3ea; color: #1f7a4d; } .att-counts .lt { background: #fff4dc; color: #8a5a00; }
+.att-counts .ns { background: var(--ab-red-tint, #fbe9e9); color: var(--ab-red); } .att-counts .um { background: #eee; color: #444; }
+.att-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.att-list li { display: grid; grid-template-columns: auto 1fr auto auto; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 12px; background: #faf8f4; border: 1px solid transparent; }
+.att-list li.absent { background: #fdf1f1; border-color: #f2c9c9; }
+.att-list li.present { background: #f1f8f4; }
+.att-who { display: grid; } .att-who b { font-size: 15px; }
+.att-seg { display: inline-flex; background: #fff; border: 1px solid var(--border-rule); border-radius: 999px; padding: 2px; }
+.att-seg button { border: 0; background: transparent; font: inherit; font-size: 13px; font-weight: 600; padding: 6px 11px; border-radius: 999px; cursor: pointer; color: #444; }
+.att-seg button:disabled { opacity: .4; cursor: not-allowed; }
+.att-seg button.on.present { background: #1f7a4d; color: #fff; } .att-seg button.on.late { background: #e0a526; color: #fff; } .att-seg button.on.absent { background: var(--ab-red); color: #fff; }
+.att-drop { padding: 6px 12px; }
+.att-drops { border-top: 1px dashed var(--border-rule); padding-top: 12px; }
+.att-drops ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.att-drops .msg { margin-top: 2px; color: #555; font-style: italic; }
+.tag.bad { background: var(--ab-red-tint, #fbe9e9); color: var(--ab-red); }
+@media (max-width: 560px) { .att-grid { grid-template-columns: 1fr; } .att-list li { grid-template-columns: auto 1fr; } .att-seg, .att-drop { grid-column: 1 / -1; justify-self: start; } }
+/* admin banner */
+.ann.admin { background: #111; color: #fff; }
+.ann.admin .ann-tag { background: var(--ab-red); color: #fff; border-color: var(--ab-red); }
+.ann.admin p { color: #fff; }
+.ann.admin .ann-btn { margin-left: auto; white-space: nowrap; }

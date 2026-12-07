@@ -206,6 +206,8 @@ async function firebaseStore() {
     },
     async setAttendance(id, uid, v) { await updateDoc(slotRef(id), { ["attendance." + uid]: v || deleteField() }); },
     async logDrop(entry) { await setDoc(doc(collection(db, "drops")), { ...entry, emailed: false, at: Date.now() }); },
+    async deleteDrop(id) { await fs.deleteDoc(doc(db, "drops", id)); },
+    async adminLogDrop(entry) { await setDoc(doc(collection(db, "drops")), { ...entry, byAdmin: true, emailed: true, at: Date.now() }); },
     async listDrops() {
       const snap = await getDocs(query(collection(db, "drops"), where("date", ">=", ymd(new Date(Date.now() - 30 * 864e5)))));
       return snap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => b.at - a.at);
@@ -356,6 +358,8 @@ function demoStore() {
     },
     async setAttendance(id, uid, v) { const s = slots[id]; if (!s) return; s.attendance = s.attendance || {}; if (v) s.attendance[uid] = v; else delete s.attendance[uid]; saveSlots(); },
     async logDrop(e) { const d = read("drops", []); d.unshift({ ...e, emailed: false, at: Date.now() }); write("drops", d.slice(0, 200)); },
+    async deleteDrop(id) { write("drops", read("drops", []).filter((x) => x.id !== id && String(x.at) !== String(id))); },
+    async adminLogDrop(e) { const d = read("drops", []); d.unshift({ ...e, byAdmin: true, emailed: true, at: Date.now() }); write("drops", d.slice(0, 200)); },
     async listDrops() { return read("drops", []); },
     async submitSurvey(e) { const d = read("surveys", {}); d[surveyId(e.slotId, e.uid)] = { ...e, at: Date.now() }; write("surveys", d); },
     async mySurveys(uid) { return new Set(Object.values(read("surveys", {})).filter((s) => s.uid === uid).map((s) => s.slotId)); },

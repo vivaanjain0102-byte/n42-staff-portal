@@ -122,6 +122,11 @@ service cloud.firestore {
         && request.resource.data.emailed == false
         && request.resource.data.type in ['drop', 'cover']
         && request.resource.data.message is string && request.resource.data.message.size() >= 20;
+      // admins log no-shows and drops they make for a student (never emailed)
+      allow create: if isAdmin()
+        && request.resource.data.byAdmin == true
+        && request.resource.data.emailed == true
+        && request.resource.data.type in ['drop', 'noshow'];
       allow read, delete: if isAdmin();
     }
 
