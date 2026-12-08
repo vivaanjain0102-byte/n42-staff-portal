@@ -31,7 +31,7 @@ const XMAS_CARD = { approved: true, date: '2026-12-25', catchUp: '2026-12-26', f
   signoff: 'Vivaan Jain and Mr. Yono' };
 // Daily "open shifts" email to every portal account. Stays off until approved = true.
 // Managers can also pause it from Manager > Settings (openShiftEmails).
-const OPEN_SHIFTS_EMAIL = { approved: true, fromHour: 17, daysAhead: 7 };
+const OPEN_SHIFTS_EMAIL = { approved: true, fromHour: 17, daysAhead: 7, startDate: '2026-12-08' };
 const REMINDERS_MIN = [4320, 2880, 1440, 720]; // calendar-file alarms: 3d, 2d, 1d, 12h
 
 // SQUARE (optional): in Apps Script > Project Settings > Script properties, add
@@ -386,6 +386,7 @@ function xmasHtml_(name, portal) {
 function openShiftsEmail_(settings, portal) {
   if (!OPEN_SHIFTS_EMAIL.approved || settings.openShiftEmails === false) return;
   const now = new Date(), today = ymd_(now), props = PropertiesService.getScriptProperties();
+  if (today < OPEN_SHIFTS_EMAIL.startDate) return;
   if (Number(Utilities.formatDate(now, TZ, 'H')) < OPEN_SHIFTS_EMAIL.fromHour || props.getProperty('openShiftsSent') === today) return;
   const open = openShiftList_(settings, now);
   props.setProperty('openShiftsSent', today);
