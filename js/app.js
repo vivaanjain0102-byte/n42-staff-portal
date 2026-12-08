@@ -1,5 +1,5 @@
 import { createStore, isManager, ymd, mondayOf, staySignedIn, setStaySignedIn } from "./store.js";
-import { ALLOWED_DOMAINS, SIGN_IN_PROVIDERS, HIRING, GOOGLE_SIGNIN_CLIENT_ID } from "./config.js";
+import { ALLOWED_DOMAINS, SIGN_IN_PROVIDERS, HIRING, GOOGLE_SIGNIN_CLIENT_ID, OWNER_EMAILS } from "./config.js";
 import { buildICS, googleAvailable, googleConnected, googleWanted, connectGoogle, disconnectGoogle, syncGoogle } from "./calendar.js";
 import { runTour } from "./tour.js";
 import { makeBinder } from "./binder.js";
@@ -484,8 +484,8 @@ function guideView(id) {
 
 // ------------------------------------------------------------ manager
 function managerView() {
-  const subs = [["attendance", "Attendance"], ["coverage", "Coverage"], ["stock", "Stock"], ["sales", "Sales"], ["report", "SBE report"], ["binder", "SBE binder"], ["surveys", "Feedback"], ["staff", "Staff"], ["onboard", "Onboarding"], ["shifts", "Shift times"], ["checklists", "Checklists"], ["settings", "Settings"], ["mres", "Resources"]];
-  const body = { attendance: attendanceView, coverage: coverageView, stock: stockView, sales: salesView, report: reportView, binder: () => binder.view(), surveys: surveysView, staff: staffView, onboard: onboardView, shifts: templatesView, checklists: checklistsView, settings: settingsView, mres: mgrResourcesView }[S.mgr]();
+  const subs = [["attendance", "Attendance"], ["coverage", "Coverage"], ["stock", "Stock"], ["sales", "Sales"], ["report", "SBE report"], ["binder", "SBE binder"], ["surveys", "Feedback"], ["staff", "Staff"], ["onboard", "Onboarding"], ["shifts", "Shift times"], ["checklists", "Checklists"], ["admins", "Admins"], ["settings", "Settings"], ["mres", "Resources"]];
+  const body = { attendance: attendanceView, coverage: coverageView, stock: stockView, sales: salesView, report: reportView, binder: () => binder.view(), surveys: surveysView, staff: staffView, onboard: onboardView, shifts: templatesView, checklists: checklistsView, admins: adminsView, settings: settingsView, mres: mgrResourcesView }[S.mgr]();
   return `<div class="wrap page"><div class="head-row"><h1>Manager</h1>${S.store.mode === "live" ? `<span class="tag ${S.robotOk ? "ok" : ""}">${S.robotOk ? "Email robot running" : "Email robot not detected"}</span>` : ""}</div>
     <nav class="subtabs">${subs.map(([k, l]) => `<button class="tab ${S.mgr === k ? "on" : ""}" data-act="mgr" data-v="${k}">${l}</button>`).join("")}</nav>${body}</div>`;
 }
@@ -562,6 +562,27 @@ function tradesPanel() {
   return `<h2 class="sub-h">Trades between staff</h2>${list.length ? `<div class="scroll"><table class="tbl stack"><thead><tr><th>From</th><th>Shift</th><th>To</th><th>Their shift</th><th>Status</th></tr></thead><tbody>
     ${list.map((t) => `<tr><td>${h(t.fromName)}</td><td class="nw">${h(t.fromLabel)}, ${h(t.fromDate)}</td><td>${h(t.toName)}</td><td class="nw">${t.toSlot ? `${h(t.toLabel)}, ${h(t.toDate)}` : "Giveaway"}</td><td><span class="tag ${t.status === "accepted" ? "ok" : t.status === "pending" ? "warn" : ""}">${h(t.status)}</span></td></tr>`).join("")}</tbody></table></div>` : `<p class="muted">No trades in the last 30 days.</p>`}`;
 }
+// ---------- admins
+function adminsView() {
+  const users = need("users", () => S.store.listUsers()) || [];
+  const who = (email) => users.find((u) => (u.email || "").toLowerCase() === email.toLowerCase());
+  const row = (email, owner) => { const u = who(email), name = u?.name || "";
+    return `<li>${avatar(u?.uid || email, name || email, "sm")}<div class="adm-who"><b>${h(name || email)}</b>${name ? `<span class="muted sm">${h(email)}</span>` : `<span class="muted sm">Hasn't signed in yet</span>`}</div>
+      ${owner ? `<span class="tag">Owner</span>` : email.toLowerCase() === S.user.email.toLowerCase() ? `<span class="tag">You</span>` : `<button type="button" class="btn ghost sm" data-act="adm-del" data-v="${h(email)}">Remove</button>`}</li>`; };
+  const extra = (S.settings.admins || []).filter((e) => !OWNER_EMAILS.map((x) => x.toLowerCase()).includes(e.toLowerCase()));
+  return `<p class="lede">Admins see the Manager tab: attendance, approvals, the schedule for everyone, sales and settings. Only add people you trust with all of that.</p>
+    <section class="card adm"><h2>Add an admin</h2>
+      <form class="adm-add" data-form="adm-add"><input name="email" type="email" required autocomplete="off" placeholder="name@abs.misd.net" aria-label="Admin email">
+        <button class="btn sm">Add admin</button></form>
+      <p class="muted sm">Use their Anchor Bay school email (${ALLOWED_DOMAINS.map((d) => "@" + h(d)).join(", ")}). They get access the next time they open the portal.</p></section>
+    <section class="card adm"><h2>Admins <span class="tag">${OWNER_EMAILS.length + extra.length}</span></h2><ul class="adm-list">
+      ${OWNER_EMAILS.map((e) => row(e, true)).join("")}${extra.map((e) => row(e, false)).join("")}</ul>
+      <p class="muted sm">Owners are built into the portal and can't be removed here.</p></section>`;
+}
+async function saveAdmins(list) {
+  const admins = [...new Set(list.map((x) => x.trim().toLowerCase()).filter(Boolean))];
+  await S.store.saveSettings({ ...S.settings, admins }); if (S.draft) S.draft.admins = admins;
+}
 // ---------- opening and closing checklists editor
 const CL_KINDS = [["openingChecklist", "opening", "Opening checklist", "Done at the start of the shift that opens the store."],
   ["closingChecklist", "closing", "Closing checklist", "Done before the last crew of the day leaves."]];
@@ -621,7 +642,7 @@ function settingsView() {
     <label class="field"><span>Style</span><select name="bannerTone"><option value="info" ${d.banner?.tone !== "urgent" ? "selected" : ""}>Announcement (grey)</option><option value="urgent" ${d.banner?.tone === "urgent" ? "selected" : ""}>Important (red)</option></select></label>
     <label class="check"><input type="checkbox" name="bannerOn" ${d.banner?.on ? "checked" : ""}><span>Show the banner</span></label>
     <h2 class="sub-h wide">People and email</h2>
-    <label class="field"><span>Extra admins (one email per line)</span><textarea name="admins" rows="3">${h((d.admins || []).join("\n"))}</textarea><small>Owners in config.js are always admins.</small></label>
+    <p class="field muted">Admins are managed on the <button type="button" class="linkish" data-act="mgr" data-v="admins">Admins tab</button>.</p>
     <label class="field"><span>Drop contacts (Name &lt;email&gt; phone, one per line)</span><textarea name="dropRecipients" rows="3">${h((d.dropRecipients || []).map((r) => `${r.name} <${r.email}>${r.phone ? " " + r.phone : ""}`).join("\n"))}</textarea><small>Students must contact one of these to drop. Add a phone number to let them text instead of email.</small></label>
     <label class="field"><span>Sign-up alerts go to (one email per line)</span><textarea name="notifyEmails" rows="3">${h((d.notifyEmails || []).join("\n"))}</textarea></label>
     <div class="field"><span>Email options</span>
@@ -1223,7 +1244,7 @@ async function act(a, el) {
   try {
     switch (a) {
       case "tab": S.tab = el.dataset.v; S.draft = null; S.res = null; S.survey = null; if (S.tab === "manager") { S.drops = null; S.surveys = null; S.tradesAll = null; S.allSignoffs = null; } render(); scrollTo(0, 0); break;
-      case "mgr": S.mgr = el.dataset.v; S.draft = null; if (S.mgr === "attendance") S.drops = null; if (["staff", "coverage", "onboard"].includes(S.mgr)) { S.users = null; S.drops = null; S.tradesAll = null; S.allSignoffs = null; } if (["surveys", "staff"].includes(S.mgr)) S.surveys = null; if (S.mgr === "stock") S.stock = null; if (S.mgr === "sales") S.sales = null; if (S.mgr === "report") S.reportData = null; if (S.mgr === "binder") binder.reset(); render(); break;
+      case "mgr": S.mgr = el.dataset.v; S.draft = null; if (S.mgr === "attendance") S.drops = null; if (S.mgr === "admins") S.users = null; if (["staff", "coverage", "onboard"].includes(S.mgr)) { S.users = null; S.drops = null; S.tradesAll = null; S.allSignoffs = null; } if (["surveys", "staff"].includes(S.mgr)) S.surveys = null; if (S.mgr === "stock") S.stock = null; if (S.mgr === "sales") S.sales = null; if (S.mgr === "report") S.reportData = null; if (S.mgr === "binder") binder.reset(); render(); break;
       case "week": S.week = Number(el.dataset.v); render(); break;
       case "month": { const m = S.month.m + Number(el.dataset.v); S.month = { y: S.month.y + Math.floor(m / 12), m: ((m % 12) + 12) % 12 }; render(); break; }
       case "goto-day": S.week = Math.max(0, weekIndexOf(el.dataset.v)); S.tab = "schedule"; render(); scrollTo(0, 0); break;
@@ -1235,6 +1256,9 @@ async function act(a, el) {
       case "toggle-past": S.showPast = !S.showPast; render(); break;
       case "profile": await openProfile(false); break;
       case "bx-mode": case "bx-preview": case "bx-edit": case "bx-print": case "bx-delphoto": await binder.act(a, el); break;
+      case "adm-del": { const e = el.dataset.v;
+        if (!(await confirmBox("Remove admin?", `${e} will lose access to the Manager tab. They can still use the portal as staff.`, "Remove"))) break;
+        await saveAdmins((S.settings.admins || []).filter((x) => x.toLowerCase() !== e.toLowerCase())); toast("Admin removed."); render(); break; }
       case "open-att": S.tab = "manager"; S.mgr = "attendance"; S.attDay = null; S.drops = null; render(); scrollTo(0, 0); break;
       case "dismiss-banner": try { localStorage.setItem(bannerKey(S.settings.banner), "1"); } catch {} S.bannerHidden = true; render(); break;
       case "ob-later": render(); break;
@@ -1466,7 +1490,7 @@ function syncSettingsForm() {
   Object.assign(S.draft, {
     windowWeeks: Number(fd.get("windowWeeks")), maxShiftsPerWeek: Number(fd.get("maxShiftsPerWeek")),
     dropCutoffHours: Number(fd.get("dropCutoffHours")), banner: { on: !!fd.get("bannerOn"), tone: String(fd.get("bannerTone") || "info"), text: String(fd.get("bannerText") || "").trim() }, portalUrl: String(fd.get("portalUrl")).trim(),
-    admins: lines("admins").map((x) => x.toLowerCase()), notifyEmails: lines("notifyEmails").map((x) => x.toLowerCase()),
+    notifyEmails: lines("notifyEmails").map((x) => x.toLowerCase()),
     dropRecipients: String(fd.get("dropRecipients") || "").split("\n").map((l) => { const m = l.match(/^\s*(.*?)\s*<\s*([^>]+@[^>]+)\s*>\s*(.*)$/); return m ? { name: m[1] || m[2], email: m[2].toLowerCase(), phone: m[3].trim() } : null; }).filter(Boolean),
     managerEmailMode: String(fd.get("managerEmailMode")), dailyDigest: !!fd.get("dailyDigest"), surveyEnabled: !!fd.get("surveyEnabled"),
     waitlistEnabled: !!fd.get("waitlistEnabled"), tradesEnabled: !!fd.get("tradesEnabled"), requireChecklist: !!fd.get("requireChecklist"),
@@ -1524,6 +1548,15 @@ document.addEventListener("submit", async (e) => {
   e.preventDefault();
   if (e.target.id === "settings-form") return act("save");
   if (e.target.id === "res-form") return act("add-res");
+  if (e.target.dataset.form === "adm-add") {
+    const email = String(new FormData(e.target).get("email") || "").trim().toLowerCase();
+    if (!ALLOWED_DOMAINS.some((d) => email.endsWith("@" + d))) return toast("Use an Anchor Bay school email.");
+    if (OWNER_EMAILS.map((x) => x.toLowerCase()).includes(email) || (S.settings.admins || []).includes(email)) return toast("That person is already an admin.");
+    if (!(await confirmBox("Make admin?", `${email} will be able to see and change everything in the Manager tab.`, "Make admin"))) return;
+    try { await saveAdmins([...(S.settings.admins || []), email]); toast(`${email} is now an admin.`, "success"); render(); }
+    catch (x) { console.error(x); toast("Couldn't save. Check your connection and try again."); }
+    return;
+  }
   if (e.target.id === "avail-form") {
     const fd = new FormData(e.target), availability = {};
     for (const t of S.settings.templates) availability[t.id] = fd.getAll(t.id).map(Number);

@@ -958,3 +958,14 @@ input:focus, select:focus, textarea:focus { box-shadow: 0 0 0 3px var(--ab-red-t
 .ann.admin .ann-tag { background: var(--ab-red); color: #fff; border-color: var(--ab-red); }
 .ann.admin p { color: #fff; }
 .ann.admin .ann-btn { margin-left: auto; white-space: nowrap; }
+
+/* Manager: admins */
+.adm { display: grid; gap: 12px; margin-bottom: 18px; max-width: 720px; }
+.adm h2 { margin: 0; display: flex; align-items: center; gap: 8px; }
+.adm p { margin: 0; }
+.adm-add { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+.adm-add input { min-height: 42px; border: 1px solid var(--border-rule); border-radius: 10px; padding: 8px 12px; font: inherit; }
+.adm-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.adm-list li { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center; padding: 8px 10px; background: #faf8f4; border-radius: 12px; }
+.adm-who { display: grid; min-width: 0; } .adm-who span { overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 480px) { .adm-add { grid-template-columns: 1fr; } }
