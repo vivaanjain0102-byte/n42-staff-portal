@@ -232,6 +232,7 @@ async function firebaseStore() {
       for (const i of items) sig[i.id] = { by: by.name, at: Date.now() };
       await setDoc(doc(db, "signoffs", uid), sig, { merge: true });
     },
+    async revokeOnboarding(uid) { await setDoc(doc(db, "signoffs", uid), { _approved: deleteField() }, { merge: true }); },
     async returnOnboarding(uid, note, by) {
       await setDoc(doc(db, "signoffs", uid), { _returned: { by: by.name, note, at: Date.now() }, _approved: deleteField() }, { merge: true });
     },
@@ -374,6 +375,7 @@ function demoStore() {
     },
     async listSlots(from, to) { return new Map(structuredClone(Object.entries(slots).filter(([, v]) => v.date >= from && v.date <= to))); },
     async approveOnboarding(uid, items, by) { const all = read("signoffs", {}); const o = all[uid] || {}; delete o._returned; o._approved = { by: by.name, at: Date.now() }; for (const i of items) o[i.id] = { by: by.name, at: Date.now() }; all[uid] = o; write("signoffs", all); },
+    async revokeOnboarding(uid) { const all = read("signoffs", {}); if (all[uid]) delete all[uid]._approved; write("signoffs", all); },
     async returnOnboarding(uid, note, by) { const all = read("signoffs", {}); const o = all[uid] || {}; delete o._approved; o._returned = { by: by.name, note, at: Date.now() }; all[uid] = o; write("signoffs", all); },
     async getShiftLog(id) { return read("logs", {})[id] || {}; },
     async listShiftLogs(from, to) { return new Map(Object.entries({ ...demoLogs(), ...read("logs", {}) }).filter(([, v]) => v.date >= from && v.date <= to)); },

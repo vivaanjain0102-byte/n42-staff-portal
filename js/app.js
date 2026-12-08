@@ -168,6 +168,23 @@ const demoBar = () => S.store?.mode === "demo"
 // ------------------------------------------------------------ sign in
 const MS_ICON = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M3 3h8.5v8.5H3zM12.5 3H21v8.5h-8.5zM3 12.5h8.5V21H3zM12.5 12.5H21V21h-8.5z"/></svg>`;
 const G_ICON = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M21.6 12.2c0-.7-.1-1.4-.2-2H12v3.8h5.4a4.6 4.6 0 0 1-2 3v2.5h3.2c1.9-1.7 3-4.3 3-7.3zM12 22c2.7 0 5-.9 6.6-2.4l-3.2-2.5c-.9.6-2 1-3.4 1-2.6 0-4.8-1.8-5.6-4.1H3.1v2.6A10 10 0 0 0 12 22zM6.4 14a6 6 0 0 1 0-3.9V7.5H3.1a10 10 0 0 0 0 9zM12 5.9c1.5 0 2.8.5 3.8 1.5l2.9-2.9A10 10 0 0 0 3.1 7.5L6.4 10C7.2 7.7 9.4 5.9 12 5.9z"/></svg>`;
+// In-app browsers (Instagram, Snapchat, Gmail/Google app, Outlook, etc.) block Google sign-in.
+const IN_APP = (() => { const ua = navigator.userAgent || "";
+  return /FBAN|FBAV|Instagram|Snapchat|Line\/|GSA\/|LinkedInApp|musical_ly|TikTok|Twitter|MicroMessenger/i.test(ua)
+    || (/iPhone|iPad|iPod/.test(ua) && !/Safari\//.test(ua)) || /; wv\)/.test(ua); })();
+function signInChoices() {
+  const linkForm = S.store?.sendEmailLink ? (S.linkSent
+    ? `<p class="linksent">Check <b>${h(S.linkSent)}</b> for a sign-in link from N42° Café &amp; Shop, then tap it. Not there? Check Junk.</p>`
+    : `<form id="link-form" class="row gap" novalidate><input type="email" name="email" required placeholder="you@${h(ALLOWED_DOMAINS[0])}" autocomplete="email" aria-label="School email"><button class="btn sm" type="submit">Email me a link</button></form>`) : "";
+  if (IN_APP) return `<div class="inapp"><b>Open this page in Safari or Chrome to use Google sign-in.</b>
+      <p>You opened the portal inside another app, and Google blocks sign-in there. Tap <b>···</b> or the share button and choose <b>Open in Safari</b> (or Chrome), or copy the link below.</p>
+      <button type="button" class="btn ghost sm" data-act="copy-portal">Copy portal link</button></div>
+    ${linkForm ? `<p class="or-line"><span>or sign in right here</span></p><p class="muted sm">Get a one-tap sign-in link sent to your school email.</p>${linkForm}` : ""}`;
+  const google = GIS_READY() ? `<div id="gsi-btn" class="gsi-btn"></div>` : `<p class="muted sm">Google sign-in didn't load on this browser, so use an email link instead.</p>`;
+  return `<p class="muted">Use your @students.abs.misd.net Google account.</p>${google}
+    ${linkForm ? (GIS_READY() && !S.showLink && !S.linkSent ? `<button type="button" class="linkish" data-act="show-link">Google button not working? Get a sign-in link by email</button>`
+      : `${GIS_READY() ? `<p class="or-line"><span>or</span></p><p class="muted sm">Get a one-tap sign-in link sent to your school email.</p>` : ""}${linkForm}`) : ""}`;
+}
 const GIS_READY = () => !String(GOOGLE_SIGNIN_CLIENT_ID || "").startsWith("PASTE") && !S.gsiFailed;
 function mountGsi() {
   const el = document.getElementById("gsi-btn"); if (!el || !S.store?.mountGoogleButton) return;
@@ -191,12 +208,7 @@ function signInView() {
           <label class="field"><span>School email</span><input name="email" type="email" required placeholder="name@${h(ALLOWED_DOMAINS[0])}"></label>
           <label class="check"><input type="checkbox" name="manager"><span>Sign in as an admin (demo only)</span></label>
           <button class="btn block" type="submit">Sign in</button></form>`
-        : `<p class="muted">Use your @students.abs.misd.net Google account.</p><div class="stack-form">
-          ${GIS_READY() ? `<div id="gsi-btn" class="gsi-btn"></div><button class="linkish" data-act="signin" data-v="google">Button not showing? Sign in another way</button>
-            ${S.store?.sendEmailLink ? (S.linkSent ? `<p class="linksent">Check <b>${h(S.linkSent)}</b> for a sign-in link from N42° Café &amp; Shop, then tap it on this device. Not there? Check Junk.</p>`
-              : `<details class="maillink"><summary>Staff or teacher without a Google account? Get a sign-in link by email</summary>
-                <form id="link-form" class="row gap" novalidate><input type="email" name="email" required placeholder="you@abs.misd.net" autocomplete="email" aria-label="School email"><button class="btn sm" type="submit">Email me a link</button></form></details>`) : ""}`
-            : SIGN_IN_PROVIDERS.map((p) => `<button class="btn block ${p === SIGN_IN_PROVIDERS[0] ? "" : "ghost"}" data-act="signin" data-v="${p}">${p === "microsoft" ? MS_ICON + "Sign in with school Microsoft" : G_ICON + "Sign in with school Google"}</button>`).join("")}
+        : `<div class="stack-form">${signInChoices()}
           <label class="check stay"><input type="checkbox" id="stay-in" ${staySignedIn() ? "checked" : ""}><span><b>Stay signed in</b> on this device<small>Uncheck on a shared computer, like the store register or a library computer.</small></span></label></div>`}
       ${S.authError || window.__n42LinkError ? `<p class="error" role="alert">${h(S.authError || window.__n42LinkError)}</p>` : ""}
       <a class="guide-link" href="guide/" target="_blank" rel="noopener">New to N42°? Read the staff guidebook first ↗</a>
@@ -1249,7 +1261,8 @@ async function act(a, el) {
       case "month": { const m = S.month.m + Number(el.dataset.v); S.month = { y: S.month.y + Math.floor(m / 12), m: ((m % 12) + 12) % 12 }; render(); break; }
       case "goto-day": S.week = Math.max(0, weekIndexOf(el.dataset.v)); S.tab = "schedule"; render(); scrollTo(0, 0); break;
       case "toggle-open": S.showOpen = el.checked; render(); break;
-      case "signin": S.authError = ""; await S.store.signIn(el.dataset.v); break;
+      case "signin": case "show-link": S.authError = ""; S.showLink = true; render(); setTimeout(() => document.querySelector("#link-form input")?.focus(), 0); break;
+      case "copy-portal": { const url = location.origin + location.pathname; try { await navigator.clipboard.writeText(url); toast("Link copied. Paste it into Safari or Chrome.", "success"); } catch { prompt("Copy this link and open it in Safari or Chrome:", url); } break; }
       case "signout": disconnectGoogle(); await S.store.signOut(); break;
       case "tour": startTour(); break;
       case "sched-filter": S.schedFilter = el.dataset.v; render(); break;
@@ -1396,11 +1409,15 @@ async function act(a, el) {
         const fd = await dialog(`Onboarding: ${u.name}`, `${st === "existing" ? `<div class="callout">${h(short(u.name))} says they're <b>already on staff</b>. Approve to skip the checklist.</div>` : ""}
           <ul class="checklist">${checklist().map((i) => `<li><span>${h(i.label)}</span><span class="tag ${u.checklist?.[i.id] ? "ok" : ""}">${u.checklist?.[i.id] ? "Done" : "Not done"}</span></li>`).join("")}</ul>
           <fieldset class="rate"><legend>Decision</legend><div class="seg">
-            <label><input type="radio" name="decision" value="approve" ${st !== "approved" ? "checked" : ""} required><span>Approve onboarding</span></label>
-            <label><input type="radio" name="decision" value="return"><span>Send back</span></label></div></fieldset>
+            <label><input type="radio" name="decision" value="approve" required><span>Approve onboarding</span></label>
+            <label><input type="radio" name="decision" value="return"><span>Send back</span></label>${st === "approved" ? `<label><input type="radio" name="decision" value="revoke"><span>Undo approval</span></label>` : ""}</div></fieldset>
+          ${st === "approved" ? `<p class="muted sm">Approved by ${h(sig._approved?.by || "an admin")}${sig._approved?.at ? " on " + h(new Date(sig._approved.at).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })) : ""}.</p>` : ""}
           <label class="field"><span>Note if sending back (what's missing)</span><input name="note" maxlength="200" placeholder="Still need to shadow a full shift."></label>`, { ok: "Save decision", form: true, wide: true });
         if (!fd) break;
-        if (fd.get("decision") === "approve") { await S.store.approveOnboarding(u.uid, checklist(), S.user); toast(`${u.name} is approved.`, "success"); }
+        if (fd.get("decision") === "approve") {
+          if (!(await confirmBox("Approve " + u.name + "?", `${u.name} will be able to pick shifts right away. Only approve once their HR paperwork is done and you've checked their onboarding.`, "Yes, approve"))) break;
+          await S.store.approveOnboarding(u.uid, checklist(), S.user); toast(`${u.name} is approved.`, "success"); }
+        else if (fd.get("decision") === "revoke") { await S.store.revokeOnboarding(u.uid); toast(`${short(u.name)} is back to waiting for approval.`); }
         else { const note = String(fd.get("note") || "").trim(); if (!note) return toast("Add a note so they know what's missing.");
           await S.store.returnOnboarding(u.uid, note, S.user); toast(`Sent back to ${short(u.name)}.`); }
         S.allSignoffs = null; render(); break;
