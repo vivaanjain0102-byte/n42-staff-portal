@@ -29,6 +29,9 @@ const TZ = 'America/Detroit';
 // Christmas card: one email to every portal account on Christmas morning. Stays off until approved = true.
 const XMAS_CARD = { approved: true, date: '2026-12-25', catchUp: '2026-12-26', fromHour: 9, flag: 'xmas2026',
   signoff: 'Vivaan Jain and Mr. Yono' };
+// Daily "open shifts" email to every portal account. Stays off until approved = true.
+// Managers can also pause it from Manager > Settings (openShiftEmails).
+const OPEN_SHIFTS_EMAIL = { approved: false, fromHour: 17, daysAhead: 7 };
 const REMINDERS_MIN = [4320, 2880, 1440, 720]; // calendar-file alarms: 3d, 2d, 1d, 12h
 
 // SQUARE (optional): in Apps Script > Project Settings > Script properties, add
@@ -157,6 +160,7 @@ function tick() {
     });
 
     christmasCards_(portal);
+    openShiftsEmail_(settings, portal);
 
     patch_('config/robot', { lastRun: new Date().toISOString(), quotaLeft: MailApp.getRemainingDailyQuota() });
   } finally { lock.releaseLock(); }
@@ -373,4 +377,63 @@ function xmasHtml_(name, portal) {
     '</div>' +
     '<p style="text-align:center;font-size:11px;color:#8a8a8a;letter-spacing:.12em;text-transform:uppercase;margin:16px 0 0">N42° Café &amp; Shop · Operated by Anchor Bay DECA</p>' +
   '</div>';
+}
+
+
+// ------------------------------------------------------------------ daily open-shifts email
+// Runs inside tick(): once a day after fromHour, if any shift in the next daysAhead days has open spots,
+// every account gets a list of those shifts (leaving out ones they're already on).
+function openShiftsEmail_(settings, portal) {
+  if (!OPEN_SHIFTS_EMAIL.approved || settings.openShiftEmails === false) return;
+  const now = new Date(), today = ymd_(now), props = PropertiesService.getScriptProperties();
+  if (Number(Utilities.formatDate(now, TZ, 'H')) < OPEN_SHIFTS_EMAIL.fromHour || props.getProperty('openShiftsSent') === today) return;
+  const open = openShiftList_(settings, now);
+  props.setProperty('openShiftsSent', today);
+  if (!open.length) return;
+  const signoffs = {}; query_('signoffs', []).forEach(function (d) { signoffs[d._id] = d; });
+  query_('users', []).forEach(function (u) {
+    if (!u.email || !quotaOk_()) return;
+    const mine = open.filter(function (o) { return !o.members[u._id]; });
+    if (!mine.length) return;
+    const approved = !settings.requireChecklist || !!(signoffs[u._id] && signoffs[u._id]._approved);
+    send_({ to: u.email, subject: openSubject_(mine), html: openShiftsHtml_(first_(u.name) || 'there', mine, approved, settings, portal) });
+  });
+}
+function openShiftList_(settings, now) {
+  const end = ymd_(addDays_(now, OPEN_SHIFTS_EMAIL.daysAhead));
+  const slots = query_('slots', [['date', 'GREATER_THAN_OR_EQUAL', ymd_(now)], ['date', 'LESS_THAN_OR_EQUAL', end]]);
+  const byId = {}; slots.forEach(function (x) { byId[x._id] = x; });
+  const out = [];
+  for (let d = 0; d <= OPEN_SHIFTS_EMAIL.daysAhead; d++) {
+    const day = addDays_(now, d), date = ymd_(day), dow = Number(Utilities.formatDate(day, TZ, 'u')) % 7;
+    if ((settings.closedDates || []).indexOf(date) >= 0) continue;
+    (settings.templates || []).slice().sort(function (a, b) { return a.start < b.start ? -1 : 1; }).forEach(function (t) {
+      if ((t.days || []).map(Number).indexOf(dow) < 0 || at_(date, t.start) <= now) return;
+      const x = byId[date + '_' + t.id] || {}, members = x.members || {}, cap = Number(x.capacity || t.capacity);
+      const left = cap - Object.keys(members).length;
+      if (left > 0) out.push({ date: date, label: t.label, start: t.start, end: t.end, left: left, cap: cap, members: members });
+    });
+  }
+  return out;
+}
+function openSubject_(list) {
+  const spots = list.reduce(function (a, o) { return a + o.left; }, 0);
+  return spots + ' open spot' + (spots === 1 ? '' : 's') + ' at N42° this week';
+}
+function openShiftsHtml_(name, list, approved, settings, portal) {
+  const rows = list.map(function (o) {
+    return '<tr><td style="padding:10px 12px;border-bottom:1px solid #eee;white-space:nowrap"><b style="color:#000">' + niceDate_(o.date) + '</b></td>' +
+      '<td style="padding:10px 12px;border-bottom:1px solid #eee">' + esc_(o.label) + '<br><span style="color:#777;font-size:13px">' + fmt_(o.start) + ' to ' + fmt_(o.end) + '</span></td>' +
+      '<td style="padding:10px 0 10px 12px;border-bottom:1px solid #eee;text-align:right;white-space:nowrap"><span style="background:#fbe9e9;color:#cc0000;font-weight:bold;font-size:13px;padding:4px 10px;border-radius:999px">' + o.left + ' of ' + o.cap + ' open</span></td></tr>';
+  }).join('');
+  const inner = '<p style="margin:0 0 6px">Hi ' + esc_(name) + ',</p><p style="margin:0 0 14px">These shifts still need people. Grab one before they fill up.</p>' +
+    '<table style="width:100%;border-collapse:collapse;font-size:15px">' + rows + '</table>' +
+    '<p style="margin:16px 0 0;font-size:13px;color:#777">You can pick up to ' + (settings.maxShiftsPerWeek || 10) + ' shifts a week. Dropping a shift takes ' + (settings.dropCutoffHours || 72) + ' hours\' notice and an email or text to a manager.</p>' +
+    (approved ? '' : '<p style="margin:10px 0 0;font-size:13px;color:#777"><b>Not approved yet?</b> You can pick shifts once Mr. Yono or Vivaan approves your onboarding.</p>');
+  return card_('Open shifts this week', inner, 'Pick a shift', settings.portalUrl || portal);
+}
+function previewOpenShiftsEmail() { // emails today's version to you only
+  const settings = getDoc_('config/settings') || {}, open = openShiftList_(settings, new Date());
+  if (!open.length) { Logger.log('No open spots in the next ' + OPEN_SHIFTS_EMAIL.daysAhead + ' days, so nothing would send today.'); return; }
+  MailApp.sendEmail({ to: Session.getEffectiveUser().getEmail(), subject: '[Preview] ' + openSubject_(open), htmlBody: openShiftsHtml_('Vivaan', open, false, settings, PORTAL_URL), name: FROM_NAME });
 }

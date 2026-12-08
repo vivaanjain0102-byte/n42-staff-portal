@@ -665,6 +665,7 @@ function settingsView() {
       <label class="check"><input type="checkbox" name="tradesEnabled" ${d.tradesEnabled ? "checked" : ""}><span>Let staff trade shifts with each other</span></label></div>
     <h2 class="sub-h wide">New-hire checklist</h2>
     <label class="field wide"><span>Checklist items (one per line)</span><textarea name="checklist" rows="7">${h((d.checklist || []).map((i) => i.label).join("\n"))}</textarea><small>Renaming an item keeps its sign-offs only if the wording stays the same.</small></label>
+    <label class="check wide"><input type="checkbox" name="openShiftEmails" ${d.openShiftEmails !== false ? "checked" : ""}><span>Email every account once a day (5 PM) when shifts in the next week still have open spots</span></label>
     <label class="check wide"><input type="checkbox" name="requireChecklist" ${d.requireChecklist ? "checked" : ""}><span>Staff can't pick shifts until a manager approves them (admins are exempt)</span></label>
     <label class="check"><input type="checkbox" name="festiveOn" ${!d.festiveOff ? "checked" : ""}><span>Holiday theme in December (snow and lights)</span></label>
     <h2 class="sub-h wide">Opening and closing checklists</h2>
@@ -1507,7 +1508,7 @@ function syncSettingsForm() {
   Object.assign(S.draft, {
     windowWeeks: Number(fd.get("windowWeeks")), maxShiftsPerWeek: Number(fd.get("maxShiftsPerWeek")),
     dropCutoffHours: Number(fd.get("dropCutoffHours")), banner: { on: !!fd.get("bannerOn"), tone: String(fd.get("bannerTone") || "info"), text: String(fd.get("bannerText") || "").trim() }, portalUrl: String(fd.get("portalUrl")).trim(),
-    notifyEmails: lines("notifyEmails").map((x) => x.toLowerCase()),
+    openShiftEmails: !!fd.get("openShiftEmails"), notifyEmails: lines("notifyEmails").map((x) => x.toLowerCase()),
     dropRecipients: String(fd.get("dropRecipients") || "").split("\n").map((l) => { const m = l.match(/^\s*(.*?)\s*<\s*([^>]+@[^>]+)\s*>\s*(.*)$/); return m ? { name: m[1] || m[2], email: m[2].toLowerCase(), phone: m[3].trim() } : null; }).filter(Boolean),
     managerEmailMode: String(fd.get("managerEmailMode")), dailyDigest: !!fd.get("dailyDigest"), surveyEnabled: !!fd.get("surveyEnabled"),
     waitlistEnabled: !!fd.get("waitlistEnabled"), tradesEnabled: !!fd.get("tradesEnabled"), requireChecklist: !!fd.get("requireChecklist"),
