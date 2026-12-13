@@ -977,3 +977,9 @@ input:focus, select:focus, textarea:focus { box-shadow: 0 0 0 3px var(--ab-red-t
 .or-line { display: flex; align-items: center; gap: 10px; color: var(--grey-55); font-size: 12px; text-transform: uppercase; letter-spacing: .12em; margin: 6px 0 0; }
 .or-line::before, .or-line::after { content: ""; flex: 1; height: 1px; background: var(--border-rule); }
 #link-form { display: grid; grid-template-columns: 1fr; gap: 8px; } #link-form .btn { width: 100%; } #link-form input { width: 100%; min-height: 42px; border: 1px solid var(--border-rule); border-radius: 10px; padding: 8px 12px; font: inherit; }
+
+/* admins: close a day from the schedule */
+.day-close { justify-self: start; background: none; border: 1px dashed var(--border-rule); color: var(--grey-55); font: inherit; font-size: 13px; font-weight: 600; padding: 6px 12px; border-radius: 999px; cursor: pointer; margin-top: 2px; }
+.day-close:hover { border-color: var(--ab-red); color: var(--ab-red); }
+.closed .linkish { margin-left: 6px; }
+.att-bar .spacer { flex: 1; }

@@ -313,7 +313,8 @@ function scheduleView() {
     if (f !== "all" && !list.length) return "";
     if (past && !S.showPast) return "";
     return `<section class="aday ${today ? "today" : ""} ${past ? "past" : ""}"><header class="adate"><span class="dow">${DAY[d.getDay()]}</span><span class="dnum">${d.getDate()}</span><span class="dmon">${MONL[d.getMonth()].slice(0, 3)}</span>${today ? '<span class="dtoday">Today</span>' : ""}</header>
-      <div class="ashifts">${closed(date) ? `<div class="closed">Closed · ${h(closedWhy(date))}</div>` : list.length ? list.map(shiftCard).join("") : `<div class="closed">No shifts</div>`}</div></section>`;
+      <div class="ashifts">${closed(date) ? `<div class="closed">Closed · ${h(closedWhy(date))}${isMgr() && !past ? ` <button type="button" class="linkish" data-act="reopen-day" data-v="${date}">Reopen</button>` : ""}</div>` : list.length ? list.map(shiftCard).join("") : `<div class="closed">No shifts</div>`}
+        ${isMgr() && !past && !closed(date) && shiftsOn(d).length ? `<button type="button" class="day-close" data-act="close-day" data-v="${date}">Close this day</button>` : ""}</div></section>`;
   }).join("");
   const filt = [["all", "All shifts"], ["open", "Open spots"], ["mine", "My shifts"]];
   const pastN = S.week === 0 ? weekDays(0).filter((d) => ymd(d) < ymd(now())).length : 0;
@@ -551,7 +552,8 @@ function attendanceView() {
   };
   return `<div class="att-bar"><button class="icon" aria-label="Previous day" data-act="att-day" data-v="-1">‹</button>
       <div class="att-date"><b>${isToday ? "Today" : h(DAY[day.getDay()][0] + DAY[day.getDay()].slice(1).toLowerCase())}</b><span>${h(niceDay(day))}</span></div>
-      <button class="icon" aria-label="Next day" data-act="att-day" data-v="1">›</button>${isToday ? "" : `<button class="btn ghost sm" data-act="att-day" data-v="0">Today</button>`}</div>
+      <button class="icon" aria-label="Next day" data-act="att-day" data-v="1">›</button>${isToday ? "" : `<button class="btn ghost sm" data-act="att-day" data-v="0">Today</button>`}
+      <span class="spacer"></span>${S.attDay >= ymd(now()) ? (closed(S.attDay) ? `<button class="btn ghost sm" data-act="reopen-day" data-v="${S.attDay}">Reopen this day</button>` : `<button class="btn ghost sm" data-act="close-day" data-v="${S.attDay}">Close this day</button>`) : ""}</div>
     <p class="lede">Mark who showed up, see who dropped, and drop anyone who didn't come. A no-show stays on the shift so it counts toward their reliability. <b>Drop</b> takes them off the shift completely and opens the spot.</p>
     ${closed(S.attDay) ? `<p class="note">${h(closedWhy(S.attDay))}. No shifts this day.</p>` : sh.length ? `<div class="att-grid">${sh.map(card).join("")}</div>` : `<p class="note">No shifts on this day.</p>`}`;
 }
@@ -573,6 +575,28 @@ function tradesPanel() {
   const list = need("tradesAll", () => S.store.listTrades()).slice(0, 15);
   return `<h2 class="sub-h">Trades between staff</h2>${list.length ? `<div class="scroll"><table class="tbl stack"><thead><tr><th>From</th><th>Shift</th><th>To</th><th>Their shift</th><th>Status</th></tr></thead><tbody>
     ${list.map((t) => `<tr><td>${h(t.fromName)}</td><td class="nw">${h(t.fromLabel)}, ${h(t.fromDate)}</td><td>${h(t.toName)}</td><td class="nw">${t.toSlot ? `${h(t.toLabel)}, ${h(t.toDate)}` : "Giveaway"}</td><td><span class="tag ${t.status === "accepted" ? "ok" : t.status === "pending" ? "warn" : ""}">${h(t.status)}</span></td></tr>`).join("")}</tbody></table></div>` : `<p class="muted">No trades in the last 30 days.</p>`}`;
+}
+// ---------- close / reopen a day (admins)
+async function closeDay(date) {
+  const day = parseDate(date), people = [...new Map(shiftsOn(day).flatMap((sh) => Object.entries(sh.members).map(([u, m]) => [u, `${m.name} (${sh.t.label})`]))).values()];
+  const fd = await dialog(`Close ${niceDay(day)}?`, `
+    <label class="field"><span>Reason staff will see</span><input name="why" maxlength="60" value="Café closed" required></label>
+    <label class="field"><span>Close through (optional, for more than one day)</span><input type="date" name="to" min="${date}"></label>
+    ${people.length ? `<p class="note"><b>${people.length} ${people.length === 1 ? "person is" : "people are"} signed up:</b> ${people.map(h).join(", ")}. Their shift will show as closed. No email goes out, so let them know.</p>` : `<p class="muted sm">Nobody is signed up that day yet.</p>`}`, { ok: "Close day", form: true });
+  if (!fd) return;
+  const why = String(fd.get("why") || "").trim() || "Café closed", to = fd.get("to") ? parseDate(fd.get("to")) : day;
+  const dates = [...(S.settings.closedDates || [])], reasons = { ...(S.settings.closedReasons || {}) };
+  for (const d = new Date(day); d <= to; d.setDate(d.getDate() + 1)) { const k = ymd(d); if (!dates.includes(k)) dates.push(k); reasons[k] = why; }
+  await S.store.saveSettings({ ...S.settings, closedDates: dates.sort(), closedReasons: reasons });
+  if (S.draft) { S.draft.closedDates = dates; S.draft.closedReasons = reasons; }
+  toast(ymd(to) === date ? `${niceDay(day)} is closed.` : `Closed ${niceDay(day)} to ${niceDay(to)}.`, "success"); render();
+}
+async function reopenDay(date) {
+  if (!(await confirmBox(`Reopen ${niceDay(parseDate(date))}?`, "Shifts on this day go back on the schedule and staff can pick them again.", "Reopen"))) return;
+  const dates = (S.settings.closedDates || []).filter((x) => x !== date), reasons = { ...(S.settings.closedReasons || {}) }; delete reasons[date];
+  await S.store.saveSettings({ ...S.settings, closedDates: dates, closedReasons: reasons });
+  if (S.draft) { S.draft.closedDates = dates; S.draft.closedReasons = reasons; }
+  toast("Day reopened.", "success"); render();
 }
 // ---------- admins
 function adminsView() {
@@ -1273,6 +1297,8 @@ async function act(a, el) {
       case "adm-del": { const e = el.dataset.v;
         if (!(await confirmBox("Remove admin?", `${e} will lose access to the Manager tab. They can still use the portal as staff.`, "Remove"))) break;
         await saveAdmins((S.settings.admins || []).filter((x) => x.toLowerCase() !== e.toLowerCase())); toast("Admin removed."); render(); break; }
+      case "close-day": if (isMgr()) await closeDay(el.dataset.v); break;
+      case "reopen-day": if (isMgr()) await reopenDay(el.dataset.v); break;
       case "open-att": S.tab = "manager"; S.mgr = "attendance"; S.attDay = null; S.drops = null; render(); scrollTo(0, 0); break;
       case "dismiss-banner": try { localStorage.setItem(bannerKey(S.settings.banner), "1"); } catch {} S.bannerHidden = true; render(); break;
       case "ob-later": render(); break;
