@@ -1,5 +1,5 @@
 import { createStore, isManager, ymd, mondayOf, staySignedIn, setStaySignedIn } from "./store.js";
-import { ALLOWED_DOMAINS, SIGN_IN_PROVIDERS, HIRING, GOOGLE_SIGNIN_CLIENT_ID, OWNER_EMAILS } from "./config.js";
+import { ALLOWED_DOMAINS, SIGN_IN_PROVIDERS, HIRING, GOOGLE_SIGNIN_CLIENT_ID, OWNER_EMAILS, PENDING_CLOSURES } from "./config.js";
 import { buildICS, googleAvailable, googleConnected, googleWanted, connectGoogle, disconnectGoogle, syncGoogle } from "./calendar.js";
 import { runTour } from "./tour.js";
 import { makeBinder } from "./binder.js";
@@ -575,6 +575,14 @@ function tradesPanel() {
   const list = need("tradesAll", () => S.store.listTrades()).slice(0, 15);
   return `<h2 class="sub-h">Trades between staff</h2>${list.length ? `<div class="scroll"><table class="tbl stack"><thead><tr><th>From</th><th>Shift</th><th>To</th><th>Their shift</th><th>Status</th></tr></thead><tbody>
     ${list.map((t) => `<tr><td>${h(t.fromName)}</td><td class="nw">${h(t.fromLabel)}, ${h(t.fromDate)}</td><td>${h(t.toName)}</td><td class="nw">${t.toSlot ? `${h(t.toLabel)}, ${h(t.toDate)}` : "Giveaway"}</td><td><span class="tag ${t.status === "accepted" ? "ok" : t.status === "pending" ? "warn" : ""}">${h(t.status)}</span></td></tr>`).join("")}</tbody></table></div>` : `<p class="muted">No trades in the last 30 days.</p>`}`;
+}
+function applyPendingClosures(s) {
+  const done = s.appliedClosures || [], todo = Object.keys(PENDING_CLOSURES || {}).filter((d) => !done.includes(d) && d >= ymd(now()));
+  if (!todo.length) return s;
+  const out = { ...s, closedDates: [...new Set([...(s.closedDates || []), ...todo])].sort(), closedReasons: { ...(s.closedReasons || {}) }, appliedClosures: [...done, ...todo] };
+  todo.forEach((d) => { if (!out.closedReasons[d]) out.closedReasons[d] = PENDING_CLOSURES[d]; });
+  if (isMgr() && !s._missing) S.store.saveSettings(out).catch(console.error); // saved once by the first admin who opens the portal
+  return out;
 }
 // ---------- close / reopen a day (admins)
 async function closeDay(date) {
@@ -1663,7 +1671,7 @@ addEventListener("unhandledrejection", (e) => { if (!S.authSeen) bootFail(e.reas
       S.settings = null;
       S.peopleUnsub = S.store.watchProfiles((m) => { S.people = m; if (S.settings && !S.draft && !busyForm()) render(); });
       S.settingsUnsub = S.store.watchSettings((s) => {
-        S.settings = s;
+        S.settings = s = applyPendingClosures(s);
         if (s._missing && isMgr()) S.store.saveSettings(s).catch(console.error); /* first admin sign-in creates the settings doc */
         subscribeSlots(); if (!S.draft && !busyForm()) render();
       });
