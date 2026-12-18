@@ -223,9 +223,18 @@ function signInView() {
 }
 
 // ------------------------------------------------------------ week picker
+// The booking window counts weeks that still have shifts to pick, so a break (or a week that's over)
+// doesn't use it up: on Dec 18 with a 4-week window, students see this week plus the 4 weeks after break.
+function windowOffsets() {
+  const n = Number(S.settings.windowWeeks) || 4, out = [0];
+  let bookable = weekDays(0).some((d) => ymd(d) >= ymd(now()) && !closed(ymd(d)) && shiftsOn(d).some((x) => x.start > now())) ? 1 : 0;
+  for (let i = 1; i < 16 && bookable < n; i++) {
+    if (weekDays(i).some((d) => !closed(ymd(d)) && shiftsOn(d).length)) { out.push(i); bookable++; }
+  }
+  return out;
+}
 function weekPicker() {
-  const n = Number(S.settings.windowWeeks);
-  return `<div class="weeks" role="tablist" aria-label="Week">${Array.from({ length: n }, (_, i) => {
+  return `<div class="weeks" role="tablist" aria-label="Week">${windowOffsets().map((i) => {
     const d = weekDays(i), sh = weekShifts(i).filter((s) => !closed(s.date) && s.start > now());
     const open = sh.reduce((a, s) => a + Math.max(0, s.capacity - count(s)), 0) + sh.filter((s) => coverFrom(s)).length;
     const me = myWeekCount(i);
@@ -285,13 +294,15 @@ function adminBannerView() {
   const t = new Date(now()); const today = ymd(t), sh = closed(today) ? [] : shiftsOn(t);
   const live = sh.find((s) => shiftState(s) === "live"), done = sh.filter((s) => shiftState(s) === "done"), next = sh.find((s) => shiftState(s) === "upcoming");
   const unmarked = [...done, ...(live ? [live] : [])].reduce((a, s) => a + Object.keys(s.members).filter((u) => !s.attendance[u]).length, 0);
-  const wk = weekShifts(S.week || 0).filter((s) => !closed(s.date) && s.start > now()), open = wk.reduce((a, s) => a + Math.max(0, s.capacity - count(s)), 0);
+  const wi = windowOffsets().find((i) => weekShifts(i).some((s) => !closed(s.date) && s.start > now())) ?? 0;
+  const wk = weekShifts(wi).filter((s) => !closed(s.date) && s.start > now()), open = wk.reduce((a, s) => a + Math.max(0, s.capacity - count(s)), 0);
+  const wkName = wi === 0 ? "this week" : `the week of ${weekDays(wi)[0].toLocaleDateString("en-US", { month: "short", day: "numeric" })}`;
   let msg;
   if (live) msg = `<b>${h(live.t.label)} is on now</b> until ${fmtTime(live.t.end)} · ${count(live)} of ${live.capacity} scheduled.`;
   else if (unmarked) msg = `<b>${unmarked} ${unmarked === 1 ? "person needs" : "people need"} attendance marked</b> from today's shifts.`;
   else if (next) msg = `<b>Next up: ${h(next.t.label)} at ${fmtTime(next.t.start)}</b> · ${count(next)} of ${next.capacity} spots filled.`;
   else msg = sh.length ? `<b>All of today's attendance is marked.</b>` : `<b>No shifts today.</b>`;
-  msg += ` ${open ? `${open} open spot${open === 1 ? "" : "s"} left this week.` : "Every spot this week is filled."}`;
+  msg += ` ${open ? `${open} open spot${open === 1 ? "" : "s"} left ${wkName}.` : `Every spot ${wkName} is filled.`}`;
   return `<div class="ann admin" role="status"><div class="wrap ann-in"><span class="ann-tag">Admin</span><p>${msg}</p>
     <button class="btn sm ann-btn" data-act="open-att">${live || unmarked ? "Take attendance" : "Attendance"}</button></div></div>`;
 }
@@ -333,7 +344,7 @@ function scheduleView() {
 function calendarView() {
   const { y, m } = S.month, first = new Date(y, m, 1), start = new Date(y, m, 1 - first.getDay());
   const last = new Date(y, m + 1, 0), cells = Math.ceil((first.getDay() + last.getDate()) / 7) * 7;
-  const winEnd = weekStart(Number(S.settings.windowWeeks)), today = ymd(now());
+  const winEnd = weekStart(windowOffsets().slice(-1)[0] + 1), today = ymd(now());
   const monthMine = [];
   const grid = Array.from({ length: cells }, (_, i) => {
     const d = new Date(start); d.setDate(start.getDate() + i);
@@ -1188,7 +1199,8 @@ function breakNote() {
   const step = (d, n) => { const x = new Date(d + "T12:00"); do { x.setDate(x.getDate() + n); } while (x.getDay() === 0 || x.getDay() === 6 || closed(ymd(x))); return x; };
   const fmt = (x) => x.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
   const last = step(dates[0], -1), back = step(dates.at(-1), 1);
-  return `<span class="holiday-chip">Last shift before break: <b>${fmt(last)}</b> · Back <b>${fmt(back)}</b></span>`;
+  if (today > ymd(last)) return `<span class="holiday-chip"><span>On winter break · Back <b>${fmt(back)}</b></span></span>`;
+  return `<span class="holiday-chip"><span>Last shift before break: <b>${fmt(last)}</b> · Back <b>${fmt(back)}</b></span></span>`;
 }
 function render() {
   festiveFx();
@@ -1196,7 +1208,9 @@ function render() {
   if (!S.user) { $app.innerHTML = signInView(); wireLogos(); return mountGsi(); }
   if (!S.settings?.templates) { $app.innerHTML = `<div class="loading">${logo()}</div>`; return wireLogos(); }
   if (S.tab === "manager" && !isMgr()) S.tab = "schedule";
-  if (S.week >= Number(S.settings.windowWeeks)) S.week = 0;
+  if (!windowOffsets().includes(S.week)) S.week = 0;
+  if (!S.weekInit) { S.weekInit = true; const o = windowOffsets(); // nothing left to pick this week: open on the next week that has shifts
+    if (S.week === 0 && o[1] != null && !weekDays(0).some((d) => !closed(ymd(d)) && shiftsOn(d).some((x) => x.start > now()))) S.week = o[1]; }
   if (!S.month) S.month = { y: now().getFullYear(), m: now().getMonth() };
   const main = S.survey ? surveyView() : { schedule: scheduleView, calendar: calendarView, my: myView, resources: resourcesView, manager: managerView }[S.tab]();
   const y = scrollY; $app.innerHTML = `${demoBar()}${header()}${bannerView()}<main>${main}</main>${footer()}`; scrollTo(0, y);
@@ -1211,7 +1225,7 @@ function wireLogos() {
 }
 const busyForm = () => S.survey || (S.tab === "manager" && ["shifts", "checklists", "settings", "mres", "sales", "report", "binder"].includes(S.mgr)) || (S.tab === "resources" && S.res) || !!document.querySelector(".scrim, .tour");
 function subscribeSlots() {
-  const n = Number(S.settings.windowWeeks), f = mondayOf(now()); f.setDate(f.getDate() - 21);
+  const n = windowOffsets().slice(-1)[0] + 1, f = mondayOf(now()); f.setDate(f.getDate() - 21);
   const firstOfMonth = new Date(now().getFullYear(), now().getMonth() - 1, 1), from = ymd(f < firstOfMonth ? f : firstOfMonth);
   const end = weekStart(n - 1); end.setDate(end.getDate() + 4);
   const key = from + "|" + ymd(end); if (key === S.rangeKey) return;
@@ -1666,7 +1680,7 @@ addEventListener("unhandledrejection", (e) => { if (!S.authSeen) bootFail(e.reas
   setTimeout(() => { if (!S.authSeen) { S.authSeen = true; render(); } }, 8000);
   S.store.onAuth((user, err) => {
     S.authSeen = true;
-    S.user = user; S.authError = err || ""; S.users = null; S.drops = null; S.surveys = null; S.allSignoffs = null; S.tradesAll = null; S.tab = "schedule"; S.week = 0; S.survey = null; S.mySurveys = new Set();
+    S.user = user; S.authError = err || ""; S.users = null; S.drops = null; S.surveys = null; S.allSignoffs = null; S.tradesAll = null; S.tab = "schedule"; S.week = 0; S.weekInit = false; S.survey = null; S.mySurveys = new Set();
     if (user && !S.settingsUnsub) {
       S.settings = null;
       S.peopleUnsub = S.store.watchProfiles((m) => { S.people = m; if (S.settings && !S.draft && !busyForm()) render(); });
