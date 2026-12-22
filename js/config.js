@@ -44,7 +44,7 @@ export const ALLOWED_DOMAINS = [
 // Hiring: shown on the sign-in page until the posting closes.
 // One-time closures added from code. They show as closed for everyone right away, and the first admin
 // to open the portal saves them into Settings. After that, admins can reopen them like any closed day.
-export const PENDING_CLOSURES = { "2026-12-15": "Café closed" };
+export const PENDING_CLOSURES = { "2026-12-15": "Café closed", "2027-01-18": "Martin Luther King Jr. Day" };
 
 export const HIRING = {
   title: "Student School Store Associates (current students only)",
